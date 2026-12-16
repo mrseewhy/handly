@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Femi, I am sorry to hear you are having trouble with the export feature. Could you please let me know exactly what steps you took, what happened when you tried to export, and if you received any specific error messages? This will help me understand what might be going wrong. The Handly support team\",\n  \"citedTicketIds\": [],\n  \"missingInformation\": [\n    \"steps taken to export\",\n    \"the specific issue or error message encountered\",\n    \"expected outcome\"\n  ],\n  \"confidence\": \"low\"\n}",
+  "model": "gemini-3.1-flash-lite",
+  "latencyMs": 1021,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:32.099Z"
+}

@@ -2,6 +2,8 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { triageTicket } from "@/lib/ai/triage-job";
 import { and, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { activityLog, notifications, ticketReplies, tickets } from "@/lib/db/schema";
@@ -164,6 +166,10 @@ export async function createTicket(
   revalidatePath("/admin");
   revalidatePath("/admin/tickets");
   revalidatePath("/admin/tickets/unanswered");
+
+  // Triage runs after the response is sent, so the customer never waits on the
+  // model and a model failure can never fail ticket creation.
+  after(() => triageTicket(displayId));
 
   return { ok: true, data: { displayId } };
 }
@@ -348,6 +354,7 @@ export interface UpdateTicketInput {
   displayId: string;
   status?: TicketStatus;
   priority?: TicketPriority;
+  category?: TicketCategory;
   assigneeId?: string | null;
 }
 
@@ -365,6 +372,9 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
   if (input.priority && !TICKET_PRIORITIES.includes(input.priority)) {
     return fail("Unknown priority.");
   }
+  if (input.category && !TICKET_CATEGORIES.includes(input.category)) {
+    return fail("Unknown category.");
+  }
 
   const [ticket] = await db
     .select({
@@ -372,6 +382,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
       subject: tickets.subject,
       status: tickets.status,
       priority: tickets.priority,
+      category: tickets.category,
       assigneeId: tickets.assigneeId,
       creatorId: tickets.creatorId,
     })
@@ -399,6 +410,10 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     if (input.priority && input.priority !== ticket.priority) {
       patch.priority = input.priority;
       events.push(`Priority changed to ${labelFor(input.priority)}`);
+    }
+    if (input.category && input.category !== ticket.category) {
+      patch.category = input.category;
+      events.push(`Category changed to ${labelFor(input.category)}`);
     }
     if (input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId) {
       patch.assigneeId = input.assigneeId;

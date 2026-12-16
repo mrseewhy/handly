@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer wants to know how to invite a new agent and restrict their access to the billing queue.\",\n  \"reason\": \"This is an account management question about adding team members and permissions, and it is low priority because it is a how-to question with no blockage or system failure.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1644,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:08:59.439Z"
+}

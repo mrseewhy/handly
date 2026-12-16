@@ -1,0 +1,7 @@
+{
+  "text": "{\"category\":\"technical\",\"priority\":\"low\",\"summary\":\"The customer needs guidance on how to paginate results using the tickets API endpoint.\",\"reason\":\"The customer is asking a how-to question regarding API usage and pagination parameters, making it technical and low priority.\",\"signals\":[],\"confidence\":\"high\"}",
+  "model": "gemini-3.8-flash",
+  "latencyMs": 8163,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:08:38.668Z"
+}

@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Tolu. Our emails come from no-reply@handly.app. Some company mail filters quarantine them. Please ask your IT team to allow that address, then request a new link. Links expire after 30 minutes. The Handly support team\",\n  \"citedTicketIds\": [\n    \"HND-1101\"\n  ],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2451,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:26.761Z"
+}

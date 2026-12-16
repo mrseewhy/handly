@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Send, StickyNote } from "lucide-react";
+import { Send, Sparkles, StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label, Select, Textarea } from "@/components/ui/input";
 import { replyToTicket, updateTicket } from "@/lib/data/actions/tickets";
+import { draftReply, markDraftUsed, type DraftResult } from "@/lib/data/actions/ai";
 import { filesToUploadInput } from "@/lib/attachments-config";
 import { AttachmentPicker } from "@/components/tickets/attachment-picker";
 import {
@@ -20,11 +21,15 @@ import {
 export function AdminReplyForm({
   displayId,
   creatorName,
+  aiEnabled = false,
 }: {
   displayId: string;
   creatorName: string;
+  aiEnabled?: boolean;
 }) {
   const [body, setBody] = useState("");
+  const [draft, setDraft] = useState<DraftResult | null>(null);
+  const [drafting, startDrafting] = useTransition();
   const [internal, setInternal] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -40,20 +45,51 @@ export function AdminReplyForm({
         files: await filesToUploadInput(files),
       });
       if (result.ok) {
+        // Record whether the AI draft was sent, for measuring draft quality.
+        if (draft && !internal) void markDraftUsed(draft.suggestionId, true);
         setBody("");
         setFiles([]);
+        setDraft(null);
       } else {
         setError(result.error);
       }
     });
   }
 
+  function requestDraft() {
+    setError(null);
+    startDrafting(async () => {
+      const result = await draftReply(displayId);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setDraft(result.data);
+      setInternal(false);
+      setBody(result.data.reply);
+    });
+  }
+
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
         <Label htmlFor="reply">
           {internal ? "Internal note" : `Reply to ${creatorName}`}
         </Label>
+          {aiEnabled && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={requestDraft}
+              disabled={pending || drafting}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              {drafting ? "Drafting…" : draft ? "Draft again" : "Draft with AI"}
+            </Button>
+          )}
+        </div>
         <Textarea
           id="reply"
           rows={5}
@@ -67,6 +103,24 @@ export function AdminReplyForm({
           disabled={pending}
         />
       </div>
+      {draft && (
+        <div className="space-y-1.5 rounded-md border border-border bg-surface-muted p-3 text-[13px]" aria-live="polite">
+          <p className="text-muted-foreground">
+            AI draft, {draft.confidence} confidence.{" "}
+            {draft.citedTicketIds.length > 0
+              ? `Based on ${draft.citedTicketIds.join(", ")}.`
+              : "Not based on any past ticket."}{" "}
+            Read and edit it before sending.
+          </p>
+          {draft.warnings.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-foreground">
+              {draft.warnings.map((w) => (
+                <li key={w.code}>{w.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <AttachmentPicker files={files} onChange={setFiles} disabled={pending} />
       {error && (
         <p role="alert" className="text-[13px] text-danger">

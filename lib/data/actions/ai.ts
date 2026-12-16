@@ -1,0 +1,154 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/data/dal/session";
+import { rateLimit } from "@/lib/rate-limit";
+import {
+  decideSuggestion,
+  findSimilarResolved,
+  getPublicThread,
+  getSuggestion,
+  getTicketForAi,
+  saveSuggestion,
+} from "@/lib/data/dal/ai";
+import { runDraft } from "@/lib/ai/pipeline";
+import { aiFailureMessage, triageTicket } from "@/lib/ai/triage-job";
+import { geminiGenerate, isAiConfigured } from "@/lib/ai/gemini";
+import type { CheckedDraft, TriageSuggestion } from "@/lib/ai/guardrails";
+import { updateTicket, type ActionResult } from "@/lib/data/actions/tickets";
+
+/* ------------------------------------------------------------------ */
+/* Triage                                                              */
+/* ------------------------------------------------------------------ */
+
+export async function rerunTriage(ticketId: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Only admins can run triage." };
+  }
+  if (!isAiConfigured()) {
+    return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
+  }
+  const limit = rateLimit(`ai-triage:${ticketId}`, { limit: 5, windowMs: 60_000 });
+  if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
+
+  await triageTicket(ticketId);
+  revalidatePath(`/admin/tickets/${ticketId}`);
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Applies a triage suggestion through the normal update path, so the change is
+ * logged, notified and audited exactly like a manual one.
+ */
+export async function applyTriage(suggestionId: string): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requireAdmin();
+  } catch {
+    return { ok: false, error: "Only admins can apply triage." };
+  }
+
+  const row = await getSuggestion(suggestionId);
+  if (!row || row.kind !== "triage" || row.status !== "pending" || !row.payload) {
+    return { ok: false, error: "That suggestion is no longer available." };
+  }
+  const suggestion = row.payload as TriageSuggestion;
+
+  const result = await updateTicket({
+    displayId: row.ticketId,
+    priority: suggestion.priority,
+    category: suggestion.category,
+  });
+  if (!result.ok) return result;
+
+  await decideSuggestion(suggestionId, "applied", actor.id);
+  revalidatePath(`/admin/tickets/${row.ticketId}`);
+  return { ok: true, data: undefined };
+}
+
+export async function dismissTriage(suggestionId: string): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requireAdmin();
+  } catch {
+    return { ok: false, error: "Only admins can dismiss triage." };
+  }
+  const row = await getSuggestion(suggestionId);
+  if (!row) return { ok: false, error: "That suggestion is no longer available." };
+
+  await decideSuggestion(suggestionId, "dismissed", actor.id);
+  revalidatePath(`/admin/tickets/${row.ticketId}`);
+  return { ok: true, data: undefined };
+}
+
+/* ------------------------------------------------------------------ */
+/* Reply drafts                                                        */
+/* ------------------------------------------------------------------ */
+
+export type DraftResult = CheckedDraft & { suggestionId: string };
+
+export async function draftReply(ticketId: string): Promise<ActionResult<DraftResult>> {
+  let actor;
+  try {
+    actor = await requireAdmin();
+  } catch {
+    return { ok: false, error: "Only admins can draft replies." };
+  }
+  if (!isAiConfigured()) {
+    return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
+  }
+  const limit = rateLimit(`ai-draft:${actor.id}`, { limit: 10, windowMs: 60_000 });
+  if (!limit.ok) return { ok: false, error: `Too many drafts. Try again in ${limit.retryAfter}s.` };
+
+  const ticket = await getTicketForAi(ticketId);
+  if (!ticket) return { ok: false, error: "That ticket no longer exists." };
+
+  const [thread, similar] = await Promise.all([
+    getPublicThread(ticketId),
+    findSimilarResolved(ticket),
+  ]);
+
+  try {
+    const run = await runDraft(
+      {
+        ticketId,
+        customerName: ticket.creatorName,
+        customerEmail: ticket.creatorEmail,
+        subject: ticket.subject,
+        thread: thread.length > 0 ? thread : [{ from: "customer", body: ticket.description }],
+        examples: similar.examples,
+        exampleNames: similar.names,
+      },
+      geminiGenerate,
+    );
+    const suggestionId = await saveSuggestion({
+      ticketId,
+      kind: "draft",
+      payload: run.draft,
+      model: run.model,
+      latencyMs: run.latencyMs,
+    });
+    if (run.draft.blocked) {
+      return {
+        ok: false,
+        error: run.draft.warnings.find((w) => w.code === "other_customer")?.message ?? "Draft blocked.",
+      };
+    }
+    return { ok: true, data: { ...run.draft, suggestionId } };
+  } catch (error) {
+    await saveSuggestion({ ticketId, kind: "draft", error: aiFailureMessage(error) });
+    return { ok: false, error: aiFailureMessage(error) };
+  }
+}
+
+/** Records whether the agent sent the draft, so drafts can be measured too. */
+export async function markDraftUsed(suggestionId: string, used: boolean): Promise<void> {
+  try {
+    const actor = await requireAdmin();
+    await decideSuggestion(suggestionId, used ? "applied" : "dismissed", actor.id);
+  } catch {
+    // Measurement only; never block sending a reply on it.
+  }
+}

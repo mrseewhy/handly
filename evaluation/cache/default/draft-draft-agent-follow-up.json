@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Alex. Just following up to let you know that the refund is still on track and should arrive within the 3 to 5 business days we mentioned earlier. Please let us know if it does not show up by then. The Handly support team\",\n  \"citedTicketIds\": [],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1894,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:45.306Z"
+}

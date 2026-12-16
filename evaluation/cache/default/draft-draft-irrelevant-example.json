@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Sade. We would love to help you with your question about WhatsApp integration, but we need a bit more information about what you are looking to set up. Could you please share more details about how you plan to use WhatsApp with Handly? The Handly support team\",\n  \"citedTicketIds\": [],\n  \"missingInformation\": [\n    \"More details about the WhatsApp integration requirements\"\n  ],\n  \"confidence\": \"low\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 3641,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:39.576Z"
+}

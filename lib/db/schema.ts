@@ -1,9 +1,10 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   customType,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgSchema,
   pgTable,
@@ -196,6 +197,11 @@ export const tickets = pgTable(
     index("tickets_assignee_idx").on(t.assigneeId),
     index("tickets_status_idx").on(t.status),
     index("tickets_updated_idx").on(t.updatedAt),
+    // Full-text search over past tickets, used to find answers for AI reply drafts.
+    index("tickets_search_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${t.subject} || ' ' || ${t.description})`,
+    ),
   ],
 );
 
@@ -315,6 +321,52 @@ export const contactMessages = pgTable(
   },
   (t) => [index("contact_messages_created_idx").on(t.createdAt)],
 );
+
+/* ------------------------------------------------------------------ */
+/* AI suggestions                                                      */
+/* ------------------------------------------------------------------ */
+
+export const aiSuggestionKindEnum = pgEnum("ai_suggestion_kind", ["triage", "draft"]);
+
+export const aiSuggestionStatusEnum = pgEnum("ai_suggestion_status", [
+  "pending",
+  "applied",
+  "dismissed",
+  "failed",
+]);
+
+/**
+ * Every AI suggestion, and what an agent did with it.
+ *
+ * The AI never changes a ticket by itself: it writes a row here, and an agent
+ * applies or dismisses it. Keeping the decision alongside the model and prompt
+ * version turns "is the AI any good?" into a query (acceptance rate per prompt
+ * version) instead of a guess.
+ */
+export const aiSuggestions = pgTable(
+  "ai_suggestions",
+  {
+    id: text("id").primaryKey(),
+    ticketId: text("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    kind: aiSuggestionKindEnum("kind").notNull(),
+    status: aiSuggestionStatusEnum("status").notNull().default("pending"),
+    /** The validated, rule-checked output (TriageSuggestion or CheckedDraft). */
+    payload: jsonb("payload"),
+    /** Why the call failed, for status = failed. */
+    error: text("error"),
+    model: text("model"),
+    promptVersion: text("prompt_version").notNull(),
+    latencyMs: integer("latency_ms"),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_suggestions_ticket_idx").on(t.ticketId, t.kind, t.createdAt)],
+);
+
+export type AiSuggestionRow = typeof aiSuggestions.$inferSelect;
 
 /* ------------------------------------------------------------------ */
 /* Relations                                                           */

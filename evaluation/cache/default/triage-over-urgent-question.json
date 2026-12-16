@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"technical\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer wants to know the character limit for canned responses.\",\n  \"reason\": \"This is a technical question about product limits, categorized as technical and low priority since no one is blocked.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2267,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:45.223Z"
+}

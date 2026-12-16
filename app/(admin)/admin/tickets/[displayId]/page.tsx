@@ -16,6 +16,9 @@ import { SlaMeter } from "@/components/ui/sla";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/status-badges";
 import { TicketThread } from "@/components/tickets/ticket-thread";
 import { requireAdminPage } from "@/lib/data/dal/session";
+import { getLatestTriage } from "@/lib/data/dal/ai";
+import { isAiConfigured } from "@/lib/ai/gemini";
+import { AiTriageCard } from "@/components/admin/ai-triage-card";
 
 interface PageProps {
   params: Promise<{ displayId: string }>;
@@ -35,11 +38,13 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
   const ticket = await getTicket(decodeURIComponent(displayId));
   if (!ticket) notFound();
 
-  const [replies, admins, attachments] = await Promise.all([
+  const [replies, admins, attachments, triage] = await Promise.all([
     listTicketReplies(ticket.id),
     listAdmins(),
     listTicketAttachments(ticket.id),
+    getLatestTriage(ticket.id),
   ]);
+  const aiEnabled = isAiConfigured();
   const agents = admins.map((a) => ({ id: a.id, name: a.name }));
 
   return (
@@ -86,13 +91,23 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
           {/* Composer */}
           <Card>
             <CardContent>
-              <AdminReplyForm displayId={ticket.displayId} creatorName={ticket.creatorName} />
+              <AdminReplyForm
+                displayId={ticket.displayId}
+                creatorName={ticket.creatorName}
+                aiEnabled={aiEnabled}
+              />
             </CardContent>
           </Card>
         </div>
 
         {/* Properties panel */}
         <aside className="space-y-4">
+          <AiTriageCard
+            ticketId={ticket.id}
+            triage={triage}
+            current={{ category: ticket.category, priority: ticket.priority }}
+            enabled={aiEnabled}
+          />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Properties</CardTitle>

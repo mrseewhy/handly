@@ -1,0 +1,48 @@
+import "server-only";
+
+import { getTicketForAi, saveSuggestion } from "@/lib/data/dal/ai";
+import { AiOutputError, runTriage } from "@/lib/ai/pipeline";
+import { AiUnavailableError, geminiGenerate, isAiConfigured } from "@/lib/ai/gemini";
+
+/** A message safe to store and show an agent; no provider internals. */
+export function aiFailureMessage(error: unknown): string {
+  if (error instanceof AiUnavailableError) return error.message;
+  if (error instanceof AiOutputError) return "The AI returned an answer that failed validation.";
+  return "The AI request failed.";
+}
+
+/**
+ * Runs triage for a ticket and stores the suggestion. Called in the background
+ * after a ticket is created (see createTicket) and by the "Run again" button.
+ * Never throws: a failed triage must not affect the ticket itself.
+ *
+ * Not a server action: it has no auth check of its own, so it lives in a
+ * server-only module that only trusted server code can import.
+ */
+export async function triageTicket(ticketId: string): Promise<void> {
+  if (!isAiConfigured()) return;
+  const ticket = await getTicketForAi(ticketId);
+  if (!ticket) return;
+
+  try {
+    const run = await runTriage(
+      {
+        subject: ticket.subject,
+        description: ticket.description,
+        customerCategory: ticket.category,
+        customerPriority: ticket.priority,
+      },
+      geminiGenerate,
+    );
+    await saveSuggestion({
+      ticketId,
+      kind: "triage",
+      payload: run.suggestion,
+      model: run.model,
+      latencyMs: run.latencyMs,
+    });
+  } catch (error) {
+    await saveSuggestion({ ticketId, kind: "triage", error: aiFailureMessage(error) });
+  }
+}
+

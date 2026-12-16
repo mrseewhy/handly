@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"bug\",\n  \"priority\": \"low\",\n  \"summary\": \"The company logo appears slightly blurry when displayed on high-resolution retina screens.\",\n  \"reason\": \"This is a cosmetic display issue that does not prevent the product from functioning correctly, warranting a low priority despite the customer's request.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.1-flash-lite",
+  "latencyMs": 1161,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:27.949Z"
+}

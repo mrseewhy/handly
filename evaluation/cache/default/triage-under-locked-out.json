@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer cannot log in because password reset emails are not arriving.\",\n  \"reason\": \"Categorized as account because it concerns sign-in and password resets. Priority is high because the customer is fully blocked with 40 waiting customers.\",\n  \"signals\": [\"locked_out\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 3508,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:10:21.516Z"
+}

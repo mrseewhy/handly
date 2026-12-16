@@ -1,0 +1,7 @@
+{
+  "text": "{\"category\":\"bug\",\"priority\":\"medium\",\"summary\":\"The customer needs the CSV ticket export fixed because created_at date values are shifted into the wrong column.\",\"reason\":\"Exporting CSVs behaves incorrectly which is a bug, and priority is medium because the customer can work around it manually in Excel.\",\"signals\":[],\"confidence\":\"high\"}",
+  "model": "gemini-3.8-flash",
+  "latencyMs": 5215,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:09.894Z"
+}

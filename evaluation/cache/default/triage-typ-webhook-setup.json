@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"technical\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer needs help troubleshooting why ticket.created webhooks are not reaching their endpoint in their staging workspace.\",\n  \"reason\": \"This is a technical question regarding webhook setup and troubleshooting in staging, with no production impact or blockage reported.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.8-flash",
+  "latencyMs": 5761,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:15.656Z"
+}

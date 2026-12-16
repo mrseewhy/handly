@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"billing\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer cannot upgrade to the team plan because card payments keep failing on two different cards.\",\n  \"reason\": \"Categorized as billing due to card payment failure when upgrading plans, and high priority because the customer is fully blocked from purchasing the paid plan.\",\n  \"signals\": [\n    \"payment_failure\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 782,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:12:38.372Z"
+}

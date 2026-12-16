@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer needs to rotate their exposed API key and check its recent usage history after a public GitHub leak.\",\n  \"reason\": \"I chose account because API key management relates to security credentials, and high priority due to the active security risk mentioned when they said 'accidentally pushed our Handly API key to a public GitHub repo'.\",\n  \"signals\": [\"security\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1236,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:10:53.859Z"
+}

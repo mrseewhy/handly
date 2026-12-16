@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Chiamaka. Thanks for reaching out! To help you get the right information about our Zapier integration, could you please let us know what specific steps or triggers you are hoping to set up with Google Sheets? The Handly support team\",\n  \"citedTicketIds\": [],\n  \"missingInformation\": [\n    \"Specific steps or triggers for the Zapier and Google Sheets integration\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1201,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:29.748Z"
+}

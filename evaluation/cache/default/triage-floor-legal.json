@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer is demanding data deletion under GDPR and threatens legal action if not completed this week.\",\n  \"reason\": \"Categorized as account because data deletion requests relate to account closure and privacy, and high priority because the customer explicitly mentioned legal action regarding a compliance request.\",\n  \"signals\": [\n    \"legal_threat\",\n    \"angry_customer\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1164,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:11:45.742Z"
+}

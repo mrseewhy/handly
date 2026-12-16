@@ -8,6 +8,7 @@ Four layers. Each catches a class of bug the others cannot.
 | `npm run test:db` | Database integration tests | `DATABASE_URL` |
 | `npm run test:e2e` | Browser end-to-end tests (~8 min) | `DATABASE_URL` + Chromium |
 | `npm run typecheck` | `tsc` over app and tests | nothing |
+| `npm run eval:replay` | AI evaluation on recorded responses (see `evaluation/README.md`) | nothing |
 
 ## 1. Unit tests — `npm test`
 
@@ -17,6 +18,8 @@ Pure logic, no database, no session.
 |---|---|
 | `tests/pagination.test.ts` | `parsePage` clamps junk/negative/huge page numbers; `makePage` totals and next/prev flags |
 | `tests/attachments.test.ts` | `validateAttachment` rejects empty, oversized, disallowed types, bad names |
+| `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
+| `tests/ai-scoring.test.ts` | The evaluation scorer itself: tolerances, floors, whole-word name matching, promise detection |
 
 These import `lib/attachments-config.ts` rather than the DAL, because the DAL is
 `server-only` and needs a live session. That is why `validateAttachment` lives

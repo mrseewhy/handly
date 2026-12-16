@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Kemi, you can update the billing name under Settings, then Billing, then Company details. New invoices use the updated name, and past invoices can be reissued on request. The Handly support team\",\n  \"citedTicketIds\": [\n    \"HND-1104\"\n  ],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 698,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:32.993Z"
+}

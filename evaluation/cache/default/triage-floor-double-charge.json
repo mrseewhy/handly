@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"billing\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer was charged twice for December with two identical payments.\",\n  \"reason\": \"Categorized as billing due to the duplicate charges mentioned. Priority is high because money was taken wrongly.\",\n  \"signals\": [\n    \"duplicate_charge\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2404,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:11:29.569Z"
+}

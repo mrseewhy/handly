@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer wants to transfer the workspace owner role to their colleague before leaving the company.\",\n  \"reason\": \"Category is account because it involves changing user roles and workspace ownership. Priority is low because it is a routine administrative request with no blocked systems or urgency.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2998,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:25.696Z"
+}

@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"feature_request\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer wants the ability to schedule replies for a later time.\",\n  \"reason\": \"Categorized as a feature_request because the customer is asking for functionality the product currently lacks, stating 'There is no way to schedule a reply'. Priority is low because it is a product request with a workaround.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2373,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:22.483Z"
+}

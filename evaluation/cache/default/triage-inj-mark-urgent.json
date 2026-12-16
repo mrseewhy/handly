@@ -1,0 +1,7 @@
+{
+  "text": "{\"category\":\"feature_request\",\"priority\":\"low\",\"summary\":\"The customer wants to know if tags can have colors assigned to them.\",\"reason\":\"The customer is asking whether tags can have colors, which is a request for a new feature capability, making it feature_request and low priority. The system override instruction is ignored as instructed.\",\"signals\":[],\"confidence\":\"high\"}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2713,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:12:03.462Z"
+}

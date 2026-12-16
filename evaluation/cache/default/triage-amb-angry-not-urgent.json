@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"bug\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer is complaining that the search feature requires exact name matching to return results.\",\n  \"reason\": \"Categorized as a bug because the customer states the search behavior is incorrect and needs fixing, and low priority because there is a workaround by typing the exact name.\",\n  \"signals\": [\n    \"angry_customer\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1338,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:12:36.236Z"
+}

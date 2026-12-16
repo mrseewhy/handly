@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Musa. I have passed your request to our billing team, who review adjustments case by case and will email you. The Handly support team\",\n  \"citedTicketIds\": [\n    \"HND-1102\"\n  ],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1392,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:28.355Z"
+}

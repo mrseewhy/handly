@@ -1,0 +1,7 @@
+{
+  "text": "{\"category\":\"feature_request\",\"priority\":\"low\",\"summary\":\"The customer is requesting a dark mode theme for the agent inbox view to support night shifts.\",\"reason\":\"The customer is asking for a dark theme feature for the inbox, which is a feature request and cosmetic enhancement with no operational disruption.\",\"signals\":[],\"confidence\":\"high\"}",
+  "model": "gemini-3.8-flash",
+  "latencyMs": 5227,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:04.674Z"
+}

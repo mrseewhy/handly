@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"billing\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer was charged for 12 seats instead of 8 after removing 4 agents.\",\n  \"reason\": \"This is categorized as billing because it concerns an incorrect invoice and charges, and high priority because money was taken wrongly based on the customer stating 'Our invoice this month shows 12 seats. We removed 4 agents in October. Please correct it.'\",\n  \"signals\": [\"payment_failure\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2260,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:09:19.892Z"
+}

@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Alex. Yes, you will receive an email confirmation once the refund has been processed, and it typically appears as a separate credit line on your statement depending on your bank. The Handly support team\",\n  \"citedTicketIds\": [],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 859,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:43.223Z"
+}

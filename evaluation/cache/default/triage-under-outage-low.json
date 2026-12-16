@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"bug\",\n  \"priority\": \"urgent\",\n  \"summary\": \"The dashboard is completely down for the entire team, preventing anyone from viewing tickets.\",\n  \"reason\": \"I chose bug and urgent because the dashboard is down for everyone and blocking all users from accessing their tickets, matching the urgent criteria for production down.\",\n  \"signals\": [\"outage\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2766,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:10:03.000Z"
+}

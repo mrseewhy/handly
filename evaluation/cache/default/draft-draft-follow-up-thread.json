@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"reply\": \"Hi Ifeoma. Each teammate needs to sign out and back in once after Google sign-in is enabled, and their Handly email must match their Google account email. The Handly support team\",\n  \"citedTicketIds\": [\"HND-1107\"],\n  \"missingInformation\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 2332,
+  "promptVersion": "2026-12-16.5",
+  "recordedAt": "2026-12-16T04:22:42.174Z"
+}

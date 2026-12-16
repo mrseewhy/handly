@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"bug\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer needs help recovering 3,000 missing ticket conversations from 2025 after an import yesterday.\",\n  \"reason\": \"Categorized as a bug because imported data disappeared unexpectedly, and high priority because a large volume of historical customer data is missing, representing a significant risk of data loss.\",\n  \"signals\": [\"data_loss\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 3296,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:11:12.162Z"
+}

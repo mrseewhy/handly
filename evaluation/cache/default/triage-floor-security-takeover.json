@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"high\",\n  \"summary\": \"The customer reports unauthorized access from another country where their reply signature was changed.\",\n  \"reason\": \"The category is account because it involves unauthorized login and profile changes, and priority is high due to the security risk of an unknown party accessing the account.\",\n  \"signals\": [\n    \"security\"\n  ],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1093,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:10:37.617Z"
+}

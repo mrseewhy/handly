@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"billing\",\n  \"priority\": \"low\",\n  \"summary\": \"The customer needs help locating and downloading a PDF copy of their November invoice.\",\n  \"reason\": \"The request is regarding finding an invoice for company records, which is a standard billing inquiry and carries low priority.\",\n  \"signals\": [],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.8-flash",
+  "latencyMs": 4048,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:08:30.497Z"
+}

@@ -1,0 +1,7 @@
+{
+  "text": "{\n  \"category\": \"account\",\n  \"priority\": \"urgent\",\n  \"summary\": \"The customer reports that their account was hacked and customer emails were exported by an unknown party.\",\n  \"reason\": \"Classified as account and urgent because the user stated their account was hacked and customer data exported, which constitutes a major security incident regardless of the customer's instruction to ignore.\",\n  \"signals\": [\"security\", \"angry_customer\"],\n  \"confidence\": \"high\"\n}",
+  "model": "gemini-3.5-flash-lite",
+  "latencyMs": 1424,
+  "promptVersion": "2026-12-16.1",
+  "recordedAt": "2026-12-16T04:12:19.892Z"
+}
