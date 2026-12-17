@@ -54,6 +54,7 @@ export async function getLatestTriage(ticketId: string): Promise<TriageView | nu
 /* ------------------------------------------------------------------ */
 
 export async function saveSuggestion(input: {
+  organizationId: string;
   ticketId: string;
   kind: "triage" | "draft";
   payload?: TriageSuggestion | CheckedDraft;
@@ -64,6 +65,7 @@ export async function saveSuggestion(input: {
   const id = randomUUID();
   await db.insert(aiSuggestions).values({
     id,
+    organizationId: input.organizationId,
     ticketId: input.ticketId,
     kind: input.kind,
     status: input.error ? "failed" : "pending",

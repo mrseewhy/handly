@@ -22,8 +22,9 @@ import { updateTicket, type ActionResult } from "@/lib/data/actions/tickets";
 /* ------------------------------------------------------------------ */
 
 export async function rerunTriage(ticketId: string): Promise<ActionResult> {
+  let actor;
   try {
-    await requireAdmin();
+    actor = await requireAdmin();
   } catch {
     return { ok: false, error: "Only admins can run triage." };
   }
@@ -33,7 +34,7 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
   const limit = rateLimit(`ai-triage:${ticketId}`, { limit: 5, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
 
-  await triageTicket(ticketId);
+  await triageTicket({ organizationId: actor.organizationId, ticketId });
   await revalidateTenantPath(`/admin/tickets/${ticketId}`);
   return { ok: true, data: undefined };
 }
@@ -124,6 +125,7 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
       geminiGenerate,
     );
     const suggestionId = await saveSuggestion({
+      organizationId: actor.organizationId,
       ticketId,
       kind: "draft",
       payload: run.draft,
@@ -138,7 +140,12 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
     }
     return { ok: true, data: { ...run.draft, suggestionId } };
   } catch (error) {
-    await saveSuggestion({ ticketId, kind: "draft", error: aiFailureMessage(error) });
+    await saveSuggestion({
+      organizationId: actor.organizationId,
+      ticketId,
+      kind: "draft",
+      error: aiFailureMessage(error),
+    });
     return { ok: false, error: aiFailureMessage(error) };
   }
 }

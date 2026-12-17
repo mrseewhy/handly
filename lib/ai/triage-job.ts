@@ -19,7 +19,13 @@ export function aiFailureMessage(error: unknown): string {
  * Not a server action: it has no auth check of its own, so it lives in a
  * server-only module that only trusted server code can import.
  */
-export async function triageTicket(ticketId: string): Promise<void> {
+export async function triageTicket({
+  organizationId,
+  ticketId,
+}: {
+  organizationId: string;
+  ticketId: string;
+}): Promise<void> {
   if (!isAiConfigured()) return;
   const ticket = await getTicketForAi(ticketId);
   if (!ticket) return;
@@ -35,6 +41,7 @@ export async function triageTicket(ticketId: string): Promise<void> {
       geminiGenerate,
     );
     await saveSuggestion({
+      organizationId,
       ticketId,
       kind: "triage",
       payload: run.suggestion,
@@ -42,7 +49,12 @@ export async function triageTicket(ticketId: string): Promise<void> {
       latencyMs: run.latencyMs,
     });
   } catch (error) {
-    await saveSuggestion({ ticketId, kind: "triage", error: aiFailureMessage(error) });
+    await saveSuggestion({
+      organizationId,
+      ticketId,
+      kind: "triage",
+      error: aiFailureMessage(error),
+    });
   }
 }
 

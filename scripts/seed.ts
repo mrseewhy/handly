@@ -34,12 +34,15 @@ const pool = new Pool({
 });
 
 /**
- * Tenants. Until tenant data is scoped (step 2 of docs/multi-tenancy.md) all
- * demo data is visible from any active organisation, so only one is active.
- * The suspended one exists to show the "workspace suspended" page.
+ * Tenants. Every demo row below belongs to Acme. Reads are not filtered by
+ * workspace until step 4 of docs/multi-tenancy.md, so a second active
+ * workspace with its own data is added then. Initech exists to show the
+ * "workspace suspended" page.
  */
+const ACME = "org_acme";
+
 const organizations = [
-  { id: "org_acme", slug: "acme", name: "Acme", status: "active", suspendedAt: null, suspendedReason: null },
+  { id: ACME, slug: "acme", name: "Acme", status: "active", suspendedAt: null, suspendedReason: null },
   {
     id: "org_initech",
     slug: "initech",
@@ -319,14 +322,24 @@ async function main() {
     await client.query("DELETE FROM tickets");
     await client.query('DELETE FROM auth.session');
     await client.query('DELETE FROM auth.account');
+    await client.query("DELETE FROM ai_suggestions");
+    await client.query("DELETE FROM attachments");
+    await client.query("DELETE FROM invitations");
     await client.query('DELETE FROM auth."user"');
     await client.query("DELETE FROM organizations");
 
+    // Acme's counter starts after the highest seeded ticket number.
+    const nextTicketNumber = Math.max(...tickets.map((t) => t.number)) + 1;
     for (const o of organizations) {
       await client.query(
-        `INSERT INTO organizations (id, slug, name, status, suspended_at, suspended_reason, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
-        [o.id, o.slug, o.name, o.status, o.suspendedAt, o.suspendedReason, hoursAgo(2000)],
+        `INSERT INTO organizations
+           (id, slug, name, status, suspended_at, suspended_reason, next_ticket_number, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+        [
+          o.id, o.slug, o.name, o.status, o.suspendedAt, o.suspendedReason,
+          o.id === ACME ? nextTicketNumber : 1,
+          hoursAgo(2000),
+        ],
       );
     }
 
@@ -334,9 +347,9 @@ async function main() {
 
     for (const u of users) {
       await client.query(
-        `INSERT INTO auth."user" (id, name, email, email_verified, role, created_at, updated_at)
-         VALUES ($1,$2,$3,true,$4,$5,$5)`,
-        [u.id, u.name, u.email, u.role, hoursAgo(2000)],
+        `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,true,$5,$6,$6)`,
+        [u.id, ACME, u.name, u.email, u.role, hoursAgo(2000)],
       );
       await client.query(
         `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
@@ -348,14 +361,13 @@ async function main() {
     for (const t of tickets) {
       await client.query(
         `INSERT INTO tickets
-          (id, number, subject, description, status, priority, category,
+          (organization_id, id, number, subject, description, status, priority, category,
            creator_id, creator_name, creator_email, assignee_id,
            created_at, updated_at, first_response_at, resolved_at, sla_deadline,
            preview, unread_for_customer, unread_for_admin)
-         OVERRIDING SYSTEM VALUE
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
         [
-          t.id, t.number, t.subject, t.description, t.status, t.priority, t.category,
+          ACME, t.id, t.number, t.subject, t.description, t.status, t.priority, t.category,
           t.creatorId, t.creatorName, t.creatorEmail, t.assigneeId,
           t.createdAt, t.updatedAt, t.firstResponseAt, t.resolvedAt,
           slaDeadline(t.createdAt, t.priority),
@@ -364,27 +376,22 @@ async function main() {
       );
     }
 
-    // Keep the identity sequence ahead of the seeded numbers.
-    await client.query(
-      "SELECT setval('tickets_number_seq', (SELECT MAX(number) FROM tickets))",
-    );
-
     for (const [ticketId, replies] of Object.entries(threads)) {
       for (const r of replies) {
         await client.query(
           `INSERT INTO ticket_replies
-            (id, ticket_id, author_id, author_name, author_role, kind, body, event, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [randomUUID(), ticketId, r.authorId, r.authorName, r.authorRole, r.kind, r.body ?? null, r.event ?? null, r.at],
+            (id, organization_id, ticket_id, author_id, author_name, author_role, kind, body, event, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [randomUUID(), ACME, ticketId, r.authorId, r.authorName, r.authorRole, r.kind, r.body ?? null, r.event ?? null, r.at],
         );
       }
     }
 
     for (const a of activity) {
       await client.query(
-        `INSERT INTO activity_log (id, actor_id, actor_name, kind, action, target, href, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [randomUUID(), a.actorId, a.actor, a.kind, a.action, a.target, a.href, a.at],
+        `INSERT INTO activity_log (id, organization_id, actor_id, actor_name, kind, action, target, href, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [randomUUID(), ACME, a.actorId, a.actor, a.kind, a.action, a.target, a.href, a.at],
       );
     }
 
@@ -397,9 +404,9 @@ async function main() {
     ];
     for (const n of notifications) {
       await client.query(
-        `INSERT INTO notifications (id, user_id, title, body, href, tone, read, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [randomUUID(), n.userId, n.title, n.body, n.href, n.tone, n.read, n.at],
+        `INSERT INTO notifications (id, organization_id, user_id, title, body, href, tone, read, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [randomUUID(), ACME, n.userId, n.title, n.body, n.href, n.tone, n.read, n.at],
       );
     }
 

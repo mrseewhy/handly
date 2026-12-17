@@ -34,9 +34,15 @@ Lives in `tests/integration/` so `npm test` never touches a database.
 Runs against the real `DATABASE_URL` inside a transaction that is **rolled back**,
 so it is safe against the demo database. Skips cleanly if `DATABASE_URL` is unset.
 
-Protects: `HND-<n>` derivation, monotonic numbering, tenant scoping, internal-note
-visibility, bytea round-trip, cascade delete, tickets kept when an account is deleted, notification links, notification
-scoping, stale-alert clearing, contact message lifecycle.
+It creates two throwaway workspaces of its own, so it does not depend on the seed.
+
+Protects: ticket numbers starting at HND-1 per workspace and never repeating;
+composite foreign keys refusing cross-workspace assignees, creators, replies,
+notifications and attachments; deleting a workspace deletes everything it owns;
+the same email allowed in two workspaces but not twice in one (platform staff
+included); tickets kept, with `organization_id`, when an account is deleted;
+internal-note visibility; bytea round-trip; cascade delete; stale-alert clearing;
+notification ownership; contact message lifecycle.
 
 ## 3. End-to-end tests — `npm run test:e2e`
 

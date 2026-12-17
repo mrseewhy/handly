@@ -221,10 +221,10 @@ Indexes: every existing btree index gets `organization_id` as its first column (
 
 Today `HND-<n>` comes from one global identity column, and the display id is the primary key. With many tenants that would leak volume (Acme's first ticket being HND-5731) and collide if made per-tenant.
 
-- `tickets.id` becomes an opaque random id (the primary key, used in foreign keys).
+- *As built in step 2:* `tickets.id` stays the display id (`HND-12`), and the primary key is `(organization_id, id)`. Every child table references `(organization_id, ticket_id)`. This is as safe as an opaque id (an id alone never identifies a ticket) and leaves URLs and the code that uses `ticket.id` unchanged. The original plan was an opaque random id.
 - `tickets.number integer not null` is unique on `(organization_id, number)`.
 - When a ticket is created, the number comes from `UPDATE organizations SET next_ticket_number = next_ticket_number + 1 WHERE id = $1 RETURNING next_ticket_number - 1`, in the same transaction as the insert. The row lock serialises creation per tenant without blocking other tenants.
-- The display id stays `HND-<number>` and URLs stay `/tickets/HND-12`, resolved by `(organization_id, number)`. A per-organisation prefix (`ACME-12`) is a small later addition (`organizations.ticket_prefix`).
+- The display id stays `HND-<number>` and URLs stay `/tickets/HND-12`, resolved by `(organization_id, id)`. A per-organisation prefix (`ACME-12`) is a small later addition (`organizations.ticket_prefix`).
 - `lib/ai/guardrails.ts` matches `\bHND-\d+\b`, which still works.
 
 ### 7.4 Migrations
@@ -298,9 +298,9 @@ There is also one **cross-tenant sweep test**. With a signed-in Acme user, it re
 Each step leaves the app working and tested.
 
 1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests. *Done.* Also brought forward: the `organizations` table (needed to resolve a tenant), Better Auth's per-host base URL, tenant-aware `revalidatePath`, and the root workspace finder. Until step 5, the marketing "Get started" buttons go to `/contact`.
-2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), admin plugin columns removed, new seed.
-3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, dynamic base URL, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Integration tests for per-tenant identity.
-4. **DAL and actions:** tenant filter on every query and insert, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Cross-tenant sweep test.
+2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), new seed. *Done.* Every insert sets `organization_id`, and sign-up stamps the new account with the workspace from the host. Adjusted: the admin plugin and its ban columns stay until step 3, because the plugin is what blocks suspended users from signing in. Only `acme` has data until step 4, because reads are not filtered by workspace yet.
+3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Replace the admin plugin with our own suspension check and drop its columns. Integration tests for per-tenant identity, including one email in two workspaces.
+4. **DAL and actions:** tenant filter on every read, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Seed `globex` with its own data. Cross-tenant sweep test.
 5. **Organisation sign-up and staff:** root registration form, handoff into the tenant, staff invites, ownership transfer.
 6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test.
 7. **Super-admin console:** create-admin script, organisations list and detail, suspend/restore/delete, contact messages, audit log.

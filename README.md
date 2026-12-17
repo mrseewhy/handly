@@ -30,6 +30,10 @@ workspace. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
 
 `GEMINI_API_KEY` is optional; without it the AI features are off.
 
+`drizzle/0000_baseline.sql` replaced the pre-multi-tenancy migrations, so it
+only applies to an empty database. A database created before it must be reset
+(drop the `public`, `auth` and `drizzle` schemas), then migrated and seeded.
+
 ## Layout
 
 ```

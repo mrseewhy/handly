@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications, user } from "@/lib/db/schema";
 import type { NotificationTone } from "@/lib/view-types";
@@ -21,6 +21,8 @@ interface NotifyTx {
 }
 
 export interface NotifyArgs {
+  /** The workspace the event happened in; recipients outside it are ignored. */
+  organizationId: string;
   /** Nulls (e.g. a deleted customer) are skipped. */
   userIds: (string | null)[];
   title: string;
@@ -52,13 +54,14 @@ export async function notifyUsers(
   const rows = await db
     .select({ id: user.id, role: user.role })
     .from(user)
-    .where(inArray(user.id, recipients));
+    .where(and(eq(user.organizationId, args.organizationId), inArray(user.id, recipients)));
 
   if (rows.length === 0) return;
 
   await tx.insert(notifications).values(
     rows.map((row) => ({
       id: randomUUID(),
+      organizationId: args.organizationId,
       userId: row.id,
       title: args.title,
       body: args.body,
@@ -73,11 +76,11 @@ export async function notifyUsers(
   );
 }
 
-/** Ids of every admin, for broadcasts like "a new ticket arrived". */
-export async function adminIds(): Promise<string[]> {
+/** Ids of every admin in a workspace, for broadcasts like "a new ticket arrived". */
+export async function adminIds(organizationId: string): Promise<string[]> {
   const rows = await db
     .select({ id: user.id })
     .from(user)
-    .where(eq(user.role, "admin"));
+    .where(and(eq(user.organizationId, organizationId), eq(user.role, "admin")));
   return rows.map((r) => r.id);
 }

@@ -4,9 +4,11 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { admin } from "better-auth/plugins";
+import { APIError } from "better-auth/api";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import { getRootDomain, protocolFor } from "@/lib/tenant-host";
+import { getRootDomain, parseHost, protocolFor } from "@/lib/tenant-host";
 
 /**
  * Better Auth server instance.
@@ -35,6 +37,27 @@ function requireSecret(): string {
     );
   }
   return secret;
+}
+
+/**
+ * The active workspace a sign-up request was made on, from its host.
+ *
+ * Accounts belong to one workspace (docs/multi-tenancy.md §5.1), so a user
+ * row is never created without one. Server actions call `auth.api.*` with
+ * the request headers, which is where the host comes from.
+ */
+async function workspaceIdForSignUp(headers: Headers | undefined): Promise<string> {
+  const host = parseHost(headers?.get("host"), getRootDomain());
+  if (host.kind !== "tenant") {
+    throw new APIError("FORBIDDEN", { message: "Accounts are created on a workspace's own address." });
+  }
+  const [org] = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.organizations)
+    .where(and(eq(schema.organizations.slug, host.slug), eq(schema.organizations.status, "active")))
+    .limit(1);
+  if (!org) throw new APIError("FORBIDDEN", { message: "This workspace is not available." });
+  return org.id;
 }
 
 const createAuth = () =>
@@ -93,6 +116,22 @@ const createAuth = () =>
         required: false,
         defaultValue: "customer",
         input: false,
+      },
+      // Set from the request host by the create hook below, never by the client.
+      organizationId: {
+        type: "string",
+        required: false,
+        input: false,
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (data, ctx) => ({
+          data: { ...data, organizationId: await workspaceIdForSignUp(ctx?.headers) },
+        }),
       },
     },
   },

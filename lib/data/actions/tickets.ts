@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { triageTicket } from "@/lib/ai/triage-job";
 import { and, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { activityLog, notifications, ticketReplies, tickets } from "@/lib/db/schema";
+import { activityLog, notifications, organizations, ticketReplies, tickets } from "@/lib/db/schema";
 import { requireActor, requireAdmin, requireTicketReader } from "@/lib/data/dal/session";
 import {
   insertAttachments,
@@ -81,39 +81,45 @@ export async function createTicket(
   const replyId = randomUUID();
   const activityId = randomUUID();
 
+  const organizationId = actor.organizationId;
   let displayId = "";
 
   await db.transaction(async (tx) => {
-    // Insert first with a temporary id, read back the identity `number`, then
-    // set the display id. This keeps HND-<n> monotonic and race-free.
-    const tempId = `tmp_${replyId}`;
-    const [row] = await tx
-      .insert(tickets)
-      .values({
-        id: tempId,
-        subject,
-        description,
-        status: "open",
-        priority: input.priority,
-        category: input.category,
-        creatorId: actor.id,
-        creatorName: actor.name,
-        creatorEmail: actor.email,
-        createdAt: now,
-        updatedAt: now,
-        slaDeadline,
-        preview,
-        unreadForCustomer: false,
-        unreadForAdmin: true,
-      })
-      .returning({ number: tickets.number });
+    // Take this workspace's next number. The UPDATE locks the organisation
+    // row until the transaction ends, so concurrent tickets in one workspace
+    // get distinct, gap-free numbers while other workspaces are not blocked.
+    const [counter] = await tx
+      .update(organizations)
+      .set({ nextTicketNumber: sql`${organizations.nextTicketNumber} + 1` })
+      .where(eq(organizations.id, organizationId))
+      .returning({ number: sql<number>`${organizations.nextTicketNumber} - 1` });
+    if (!counter) throw new Error(`Organisation ${organizationId} not found.`);
 
-    displayId = `HND-${row.number}`;
+    displayId = `HND-${counter.number}`;
 
-    await tx.update(tickets).set({ id: displayId }).where(eq(tickets.id, tempId));
+    await tx.insert(tickets).values({
+      organizationId,
+      id: displayId,
+      number: counter.number,
+      subject,
+      description,
+      status: "open",
+      priority: input.priority,
+      category: input.category,
+      creatorId: actor.id,
+      creatorName: actor.name,
+      creatorEmail: actor.email,
+      createdAt: now,
+      updatedAt: now,
+      slaDeadline,
+      preview,
+      unreadForCustomer: false,
+      unreadForAdmin: true,
+    });
 
     await tx.insert(ticketReplies).values({
       id: replyId,
+      organizationId: actor.organizationId,
       ticketId: displayId,
       authorId: actor.id,
       authorName: actor.name,
@@ -124,6 +130,7 @@ export async function createTicket(
     });
 
     await insertAttachments(tx, {
+      organizationId: actor.organizationId,
       ticketId: displayId,
       replyId,
       uploaderId: actor.id,
@@ -132,6 +139,7 @@ export async function createTicket(
 
     await tx.insert(activityLog).values({
       id: activityId,
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: "ticket_created",
@@ -143,8 +151,9 @@ export async function createTicket(
 
     // A new ticket needs a first response, so tell the people who can answer it.
     await notifyUsers(tx, {
+      organizationId: actor.organizationId,
       actorId: actor.id,
-      userIds: await adminIds(),
+      userIds: await adminIds(actor.organizationId),
       ticketId: displayId,
       title: `New ${input.priority} ticket ${displayId}`,
       body: `${actor.name}: ${subject}`,
@@ -160,7 +169,7 @@ export async function createTicket(
 
   // Triage runs after the response is sent, so the customer never waits on the
   // model and a model failure can never fail ticket creation.
-  after(() => triageTicket(displayId));
+  after(() => triageTicket({ organizationId, ticketId: displayId }));
 
   return { ok: true, data: { displayId } };
 }
@@ -226,6 +235,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
   await db.transaction(async (tx) => {
     await tx.insert(ticketReplies).values({
       id: replyId,
+      organizationId: actor.organizationId,
       ticketId: ticket.id,
       authorId: actor.id,
       authorName: actor.name,
@@ -261,6 +271,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
       .where(eq(tickets.id, ticket.id));
 
     await insertAttachments(tx, {
+      organizationId: actor.organizationId,
       ticketId: ticket.id,
       replyId,
       uploaderId: actor.id,
@@ -269,6 +280,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: "reply",
@@ -297,6 +309,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
     // Internal notes are staff-only: never notify the customer about them.
     if (isAdmin && !input.internal) {
       await notifyUsers(tx, {
+        organizationId: actor.organizationId,
         actorId: actor.id,
         userIds: [ticket.creatorId],
         ticketId: ticket.id,
@@ -310,8 +323,9 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
     // nobody owns it yet so it cannot sit unnoticed.
     if (!isAdmin && !input.internal) {
       await notifyUsers(tx, {
+        organizationId: actor.organizationId,
         actorId: actor.id,
-        userIds: ticket.assigneeId ? [ticket.assigneeId] : await adminIds(),
+        userIds: ticket.assigneeId ? [ticket.assigneeId] : await adminIds(actor.organizationId),
         ticketId: ticket.id,
         title: `Customer replied on ${ticket.id}`,
         body: `${actor.name} replied to the ticket.`,
@@ -434,6 +448,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     for (const event of events) {
       await tx.insert(ticketReplies).values({
         id: randomUUID(),
+        organizationId: actor.organizationId,
         ticketId: ticket.id,
         authorId: null,
         authorName: "System",
@@ -446,6 +461,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: input.status ? "status_change" : "assignment",
@@ -471,6 +487,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
         );
 
       await notifyUsers(tx, {
+        organizationId: actor.organizationId,
         actorId: actor.id,
         userIds: [ticket.creatorId],
         ticketId: ticket.id,
@@ -486,6 +503,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     // Tell the new assignee they own it now.
     if (assigneeChanged && input.assigneeId) {
       await notifyUsers(tx, {
+        organizationId: actor.organizationId,
         actorId: actor.id,
         userIds: [input.assigneeId],
         ticketId: ticket.id,
@@ -551,6 +569,7 @@ export async function setUserSuspended(
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: "user_admin",
@@ -605,6 +624,7 @@ export async function removeAdmin(userId: string): Promise<ActionResult> {
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: "admin",
@@ -675,6 +695,7 @@ export async function setMessageHandled(
 
   await db.insert(activityLog).values({
     id: randomUUID(),
+    organizationId: actor.organizationId,
     actorId: actor.id,
     actorName: actor.name,
     kind: "admin",
@@ -727,6 +748,7 @@ export async function promoteToAdmin(userId: string): Promise<ActionResult> {
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
+      organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
       kind: "admin",

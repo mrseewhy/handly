@@ -34,6 +34,8 @@ export class ForbiddenError extends Error {
 
 export interface Actor {
   id: string;
+  /** The workspace this request is for; the actor's account belongs to it. */
+  organizationId: string;
   name: string;
   email: string;
   /** Normalised: Better Auth stores admins as "admin"; everyone else is a customer. */
@@ -68,6 +70,7 @@ export const getActor = cache(async (): Promise<Actor | null> => {
   const { user } = session;
   return {
     id: user.id,
+    organizationId: tenant.id,
     name: user.name,
     email: user.email,
     role: normaliseRole((user as { role?: string | null }).role),

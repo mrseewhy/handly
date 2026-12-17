@@ -144,6 +144,7 @@ function toBuffer(data: NewAttachment["data"]): Buffer {
 export async function insertAttachments(
   tx: Pick<typeof db, "insert">,
   args: {
+    organizationId: string;
     ticketId: string;
     replyId: string | null;
     uploaderId: string | null;
@@ -157,6 +158,7 @@ export async function insertAttachments(
       const data = toBuffer(file.data);
       return {
         id: randomUUID(),
+        organizationId: args.organizationId,
         ticketId: args.ticketId,
         replyId: args.replyId,
         uploaderId: args.uploaderId,
