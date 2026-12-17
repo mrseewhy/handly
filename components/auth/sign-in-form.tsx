@@ -19,7 +19,14 @@ const formRules = {
   password: rules.required("Enter your password."),
 };
 
-export function SignInForm({ next }: { next?: string | null }) {
+export function SignInForm({
+  next,
+  workspace,
+}: {
+  next?: string | null;
+  /** The organisation's name, from the subdomain this form is served on. */
+  workspace: string;
+}) {
   const { toast } = useToast();
   const { values, errors, setValue, touchAll, isValid } = useFormFields({
     rules: formRules,
@@ -79,7 +86,7 @@ export function SignInForm({ next }: { next?: string | null }) {
           <div className="mb-6 text-center">
             <h1 className="text-3xl font-semibold tracking-tight">Welcome back</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Sign in to your Handly workspace.
+              Sign in to {workspace} on Handly.
             </p>
           </div>
 
@@ -164,7 +171,7 @@ export function SignInForm({ next }: { next?: string | null }) {
           </Card>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            New to Handly?{" "}
+            New here?{" "}
             <Link href="/sign-up" className="font-medium text-primary hover:underline underline-offset-4">
               Create an account
             </Link>

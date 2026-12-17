@@ -49,7 +49,12 @@ e2e/tickets.spec.ts      create → reply → internal note → status change
 e2e/attachments.spec.ts  upload, download, size limit, internal-note isolation
 e2e/account.spec.ts      notifications, contact inbox, profile, password, deletion
 e2e/console.spec.ts      no console errors, no nested anchors
+e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspace, host-only session
 ```
+
+Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);
+root-domain pages use `ROOT_URL` from `e2e/helpers.ts`. Stop any `npm run dev`
+first: Next refuses a second dev server in the same folder.
 
 ### It uses its own database
 
@@ -72,7 +77,8 @@ touched. Override with `E2E_DATABASE_URL` if your provider forbids `CREATE DATAB
 ## 4. Manual checks still worth running
 
 ```bash
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" localhost:3000/admin   # anon -> 307 /sign-in
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" acme.localhost:3000/admin   # anon -> 307 /sign-in
+curl -s -o /dev/null -w "%{http_code}\n" localhost:3000/t/acme/sign-in              # tenant route by path -> 404
 ```
 
 ## What is still not covered
@@ -87,7 +93,7 @@ curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" localhost:3000/admin   
 `sendResetPassword` in `lib/auth.ts` logs the link instead of sending it:
 
 ```
-[auth] password reset for alex@brightpath.io: http://localhost:3000/api/auth/reset-password/<token>?callbackURL=%2Freset-password
+[auth] password reset for alex@brightpath.io: http://acme.localhost:3000/api/auth/reset-password/<token>?callbackURL=%2Freset-password
 ```
 
 Tokens are single-use and expire after one hour.

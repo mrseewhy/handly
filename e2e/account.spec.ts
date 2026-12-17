@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, signIn, signOut, stamp } from "./helpers";
+import { createTicket, ROOT_URL, signIn, signOut, stamp } from "./helpers";
 
 /**
  * Notifications, contact messages and profile settings — the surfaces added
@@ -76,7 +76,8 @@ test.describe("contact messages", () => {
   test("a submitted message appears in the admin inbox and can be handled", async ({ page }) => {
     const unique = `E2E message ${stamp()}`;
 
-    await page.goto("/contact");
+    // The contact form is on the marketing site, i.e. the root domain.
+    await page.goto(`${ROOT_URL}/contact`);
     await page.getByLabel(/name/i).fill("E2E Sender");
     await page.getByLabel(/email/i).fill("e2e-sender@example.com");
     await page.getByLabel(/topic/i).selectOption({ index: 1 }).catch(() => {});

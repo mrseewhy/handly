@@ -33,6 +33,23 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+/**
+ * Tenants. Until tenant data is scoped (step 2 of docs/multi-tenancy.md) all
+ * demo data is visible from any active organisation, so only one is active.
+ * The suspended one exists to show the "workspace suspended" page.
+ */
+const organizations = [
+  { id: "org_acme", slug: "acme", name: "Acme", status: "active", suspendedAt: null, suspendedReason: null },
+  {
+    id: "org_initech",
+    slug: "initech",
+    name: "Initech",
+    status: "suspended",
+    suspendedAt: hoursAgo(48),
+    suspendedReason: "Demo of a suspended workspace.",
+  },
+];
+
 const users = [
   {
     id: ADMIN_ID,
@@ -303,6 +320,15 @@ async function main() {
     await client.query('DELETE FROM auth.session');
     await client.query('DELETE FROM auth.account');
     await client.query('DELETE FROM auth."user"');
+    await client.query("DELETE FROM organizations");
+
+    for (const o of organizations) {
+      await client.query(
+        `INSERT INTO organizations (id, slug, name, status, suspended_at, suspended_reason, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
+        [o.id, o.slug, o.name, o.status, o.suspendedAt, o.suspendedReason, hoursAgo(2000)],
+      );
+    }
 
     const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -379,13 +405,14 @@ async function main() {
 
     await client.query("COMMIT");
     console.log("Seed complete.");
+    console.log(`  organizations: ${organizations.map((o) => o.slug).join(", ")}`);
     console.log(`  users: ${users.length}`);
     console.log(`  tickets: ${tickets.length}`);
     console.log(
       `  replies: ${Object.values(threads).reduce((n, t) => n + t.length, 0)}`,
     );
     console.log(`  activity: ${activity.length}`);
-    console.log("\nDemo sign-in:");
+    console.log("\nDemo sign-in at http://acme.localhost:3000/sign-in:");
     console.log("  admin    admin@handly.app / " + DEMO_PASSWORD);
     console.log("  customer alex@brightpath.io / " + DEMO_PASSWORD);
   } catch (error) {

@@ -53,7 +53,7 @@ export default function PricingPage() {
                 ))}
               </ul>
               <ButtonLink
-                href={plan.cta === "Contact sales" ? "/contact" : "/sign-up"}
+                href={plan.cta === "Contact sales" ? "/contact" : "/contact"}
                 variant={plan.highlight ? "primary" : "secondary"}
                 size="md"
                 className="mt-8"

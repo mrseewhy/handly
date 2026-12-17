@@ -71,8 +71,8 @@ app/
   (root)/                      handly.com
     (marketing)/               /, /features, /pricing, /about, /contact
     register/                  organisation sign-up
-    sign-in/                   super-admin sign-in
-    platform/                  super-admin console (orgs list, org detail)
+    sign-in/                   workspace finder: enter a subdomain, go to its sign-in
+    platform/                  super-admin console, with its own /platform/sign-in
   t/[tenant]/                  <tenant>.handly.com (via rewrite)
     layout.tsx                 resolves the tenant; 404 if missing, "suspended" page if suspended
     (auth)/                    /sign-in, /sign-up, /forgot-password, /reset-password, /invite/[token]
@@ -265,7 +265,7 @@ Today every DAL function resolves the actor through `requireActor()` and the que
 
 ## 10. Super-admin console
 
-On the root domain at `handly.com/platform`, signed in through `handly.com/sign-in` with a `platform_admin` account (`organization_id = NULL`).
+On the root domain at `handly.com/platform`, signed in through `handly.com/platform/sign-in` with a `platform_admin` account (`organization_id = NULL`).
 
 - Platform admins are created **only by a CLI script** (`npm run platform:create-admin`), never through a form.
 - **Organisations list:** name, subdomain, owner email, created date, status, ticket and user counts.
@@ -297,7 +297,7 @@ There is also one **cross-tenant sweep test**. With a signed-in Acme user, it re
 
 Each step leaves the app working and tested.
 
-1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests.
+1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests. *Done.* Also brought forward: the `organizations` table (needed to resolve a tenant), Better Auth's per-host base URL, tenant-aware `revalidatePath`, and the root workspace finder. Until step 5, the marketing "Get started" buttons go to `/contact`.
 2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), admin plugin columns removed, new seed.
 3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, dynamic base URL, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Integration tests for per-tenant identity.
 4. **DAL and actions:** tenant filter on every query and insert, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Cross-tenant sweep test.

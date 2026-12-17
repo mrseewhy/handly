@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ROOT_URL } from "./helpers";
 
 /**
  * Guards against console-level regressions that assertions on text would miss.
@@ -18,7 +19,17 @@ function isRealError(text: string): boolean {
   return !IGNORABLE.some((re) => re.test(text));
 }
 
-const PUBLIC_PATHS = ["/", "/sign-in", "/sign-up", "/pricing", "/contact", "/reset-password?token=x"];
+const PUBLIC_PATHS = [
+  // Root domain
+  `${ROOT_URL}/`,
+  `${ROOT_URL}/sign-in`,
+  `${ROOT_URL}/pricing`,
+  `${ROOT_URL}/contact`,
+  // Workspace (baseURL)
+  "/sign-in",
+  "/sign-up",
+  "/reset-password?token=x",
+];
 
 test.describe("no console errors", () => {
   for (const path of PUBLIC_PATHS) {

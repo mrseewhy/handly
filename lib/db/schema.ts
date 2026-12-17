@@ -104,6 +104,36 @@ export const verification = authSchema.table(
 );
 
 /* ------------------------------------------------------------------ */
+/* Organisations (tenants)                                             */
+/* ------------------------------------------------------------------ */
+
+export const organizationStatusEnum = pgEnum("organization_status", [
+  "active",
+  "suspended",
+]);
+
+/**
+ * One row per tenant. `slug` is the subdomain (acme → acme.handly.com) and is
+ * fixed after creation; validation lives in lib/tenant-host.ts.
+ *
+ * Step 1 of docs/multi-tenancy.md: requests resolve to an organisation, but
+ * tenant data is not yet scoped to it. `organization_id` on every tenant
+ * table arrives with the schema baseline in step 2.
+ */
+export const organizations = pgTable("organizations", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  status: organizationStatusEnum("status").notNull().default("active"),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type OrganizationRow = typeof organizations.$inferSelect;
+
+/* ------------------------------------------------------------------ */
 /* Application enums — must stay in sync with lib/ticket-config.ts     */
 /* ------------------------------------------------------------------ */
 

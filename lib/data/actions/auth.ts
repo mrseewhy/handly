@@ -4,11 +4,27 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getActor } from "@/lib/data/dal/session";
+import { getTenant } from "@/lib/data/dal/tenant";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export type AuthResult =
   | { ok: true; role?: "customer" | "admin" }
   | { ok: false; error: string };
+
+const WORKSPACE_UNAVAILABLE: AuthResult = {
+  ok: false,
+  error: "This workspace is not available.",
+};
+
+/**
+ * Accounts live in a workspace, so every auth action needs an active one.
+ * Without this, an action posted to the root domain or a suspended
+ * workspace's subdomain would still reach Better Auth.
+ */
+async function inActiveWorkspace(): Promise<boolean> {
+  const tenant = await getTenant();
+  return tenant?.status === "active";
+}
 
 /** Where to land after signing in, by role. */
 export async function landingPathForCurrentUser(): Promise<string> {
@@ -21,6 +37,8 @@ export async function signInAction(input: {
   email: string;
   password: string;
 }): Promise<AuthResult> {
+  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!email || !input.password) {
     return { ok: false, error: "Enter your email and password." };
@@ -53,6 +71,8 @@ export async function signUpAction(input: {
   email: string;
   password: string;
 }): Promise<AuthResult> {
+  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+
   const name = input.name?.trim() ?? "";
   const email = input.email?.trim().toLowerCase() ?? "";
 
@@ -99,6 +119,8 @@ export async function signOutAction(): Promise<void> {
 export async function requestPasswordResetAction(input: {
   email: string;
 }): Promise<AuthResult> {
+  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, error: "Enter a valid email address." };
@@ -111,8 +133,10 @@ export async function requestPasswordResetAction(input: {
   }
 
   try {
+    // The headers carry the host, so the link points at this workspace.
     await auth.api.requestPasswordReset({
       body: { email, redirectTo: "/reset-password" },
+      headers: await headers(),
     });
   } catch {
     // Ignore: never reveal whether the address exists.
@@ -131,6 +155,8 @@ export async function resetPasswordAction(input: {
   token: string;
   password: string;
 }): Promise<AuthResult> {
+  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+
   const token = input.token?.trim() ?? "";
   if (!token) return { ok: false, error: "This reset link is invalid." };
   if (input.password.length < 12) {
@@ -140,6 +166,7 @@ export async function resetPasswordAction(input: {
   try {
     await auth.api.resetPassword({
       body: { newPassword: input.password, token },
+      headers: await headers(),
     });
   } catch {
     return {

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidateTenantPath } from "@/lib/data/revalidate";
 import { requireAdmin } from "@/lib/data/dal/session";
 import { rateLimit } from "@/lib/rate-limit";
 import {
@@ -34,7 +34,7 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
   if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
 
   await triageTicket(ticketId);
-  revalidatePath(`/admin/tickets/${ticketId}`);
+  await revalidateTenantPath(`/admin/tickets/${ticketId}`);
   return { ok: true, data: undefined };
 }
 
@@ -64,7 +64,7 @@ export async function applyTriage(suggestionId: string): Promise<ActionResult> {
   if (!result.ok) return result;
 
   await decideSuggestion(suggestionId, "applied", actor.id);
-  revalidatePath(`/admin/tickets/${row.ticketId}`);
+  await revalidateTenantPath(`/admin/tickets/${row.ticketId}`);
   return { ok: true, data: undefined };
 }
 
@@ -79,7 +79,7 @@ export async function dismissTriage(suggestionId: string): Promise<ActionResult>
   if (!row) return { ok: false, error: "That suggestion is no longer available." };
 
   await decideSuggestion(suggestionId, "dismissed", actor.id);
-  revalidatePath(`/admin/tickets/${row.ticketId}`);
+  await revalidateTenantPath(`/admin/tickets/${row.ticketId}`);
   return { ok: true, data: undefined };
 }
 

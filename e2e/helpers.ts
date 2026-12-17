@@ -7,6 +7,12 @@ import { expect, type Page } from "@playwright/test";
  * and it proves the session cookie the rest of each test depends on.
  */
 
+/** The root domain of the app under test (marketing, workspace finder). */
+export const ROOT_URL = "http://localhost:3300";
+
+/** The seeded workspace every other test runs in (playwright baseURL). */
+export const TENANT_URL = "http://acme.localhost:3300";
+
 export const USERS = {
   admin: { email: "admin@handly.app", password: "handly-demo-2026" },
   alex: { email: "alex@brightpath.io", password: "handly-demo-2026" },

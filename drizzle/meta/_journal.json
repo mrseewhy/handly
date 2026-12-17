@@ -43,6 +43,13 @@
       "when": 1797544826274,
       "tag": "0005_keep_tickets_on_account_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797547522487,
+      "tag": "0006_organizations",
+      "breakpoints": true
     }
   ]
 }

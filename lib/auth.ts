@@ -6,6 +6,7 @@ import { nextCookies } from "better-auth/next-js";
 import { admin } from "better-auth/plugins";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import { getRootDomain, protocolFor } from "@/lib/tenant-host";
 
 /**
  * Better Auth server instance.
@@ -13,6 +14,7 @@ import * as schema from "@/lib/db/schema";
  * - Credentials (email + password) sign-in, no email verification in this app.
  * - The admin plugin provides `role`, ban, and user-management endpoints.
  * - `nextCookies()` must be last so it can write cookies from server actions.
+ * - Served on every workspace subdomain; see `baseURL` below.
  */
 
 const authSchema = {
@@ -39,7 +41,18 @@ const createAuth = () =>
   betterAuth({
   appName: "Handly",
   secret: requireSecret(),
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  /**
+   * Built from the request's own host, so a reset link requested on
+   * acme.handly.com points back to acme.handly.com. Only the root domain and
+   * its direct subdomains are accepted; any other host makes Better Auth
+   * throw instead of building links to it. Cookies stay host-only (no
+   * crossSubDomainCookies), so a session never crosses workspaces.
+   * See docs/multi-tenancy.md §5.2–5.3.
+   */
+  baseURL: {
+    allowedHosts: [getRootDomain(), `*.${getRootDomain()}`],
+    protocol: protocolFor(getRootDomain()),
+  },
 
   database: drizzleAdapter(db, {
     provider: "pg",

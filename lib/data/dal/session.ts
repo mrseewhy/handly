@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
+import { getTenant } from "@/lib/data/dal/tenant";
 
 /**
  * Session access for the DAL.
@@ -56,6 +57,11 @@ function normaliseRole(role: string | null | undefined): Role {
 
 /** Returns the signed-in actor, or null when there is no session. */
 export const getActor = cache(async (): Promise<Actor | null> => {
+  // Nobody is signed in outside an active workspace: on the root domain, on
+  // an unknown subdomain, or on a suspended organisation's subdomain.
+  const tenant = await getTenant();
+  if (!tenant || tenant.status !== "active") return null;
+
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return null;
 

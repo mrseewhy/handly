@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidateTenantPath } from "@/lib/data/revalidate";
 import { after } from "next/server";
 import { triageTicket } from "@/lib/ai/triage-job";
 import { and, eq, like, sql } from "drizzle-orm";
@@ -152,11 +152,11 @@ export async function createTicket(
     });
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/tickets");
-  revalidatePath("/admin");
-  revalidatePath("/admin/tickets");
-  revalidatePath("/admin/tickets/unanswered");
+  await revalidateTenantPath("/dashboard");
+  await revalidateTenantPath("/dashboard/tickets");
+  await revalidateTenantPath("/admin");
+  await revalidateTenantPath("/admin/tickets");
+  await revalidateTenantPath("/admin/tickets/unanswered");
 
   // Triage runs after the response is sent, so the customer never waits on the
   // model and a model failure can never fail ticket creation.
@@ -320,11 +320,11 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
     }
   });
 
-  revalidatePath(`/dashboard/tickets/${ticket.id}`);
-  revalidatePath(`/admin/tickets/${ticket.id}`);
-  revalidatePath("/dashboard/tickets");
-  revalidatePath("/admin/tickets");
-  revalidatePath("/dashboard/notifications");
+  await revalidateTenantPath(`/dashboard/tickets/${ticket.id}`);
+  await revalidateTenantPath(`/admin/tickets/${ticket.id}`);
+  await revalidateTenantPath("/dashboard/tickets");
+  await revalidateTenantPath("/admin/tickets");
+  await revalidateTenantPath("/dashboard/notifications");
 
   return { ok: true, data: undefined };
 }
@@ -496,9 +496,9 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     }
   });
 
-  revalidatePath(`/admin/tickets/${ticket.id}`);
-  revalidatePath("/admin/tickets");
-  revalidatePath("/admin");
+  await revalidateTenantPath(`/admin/tickets/${ticket.id}`);
+  await revalidateTenantPath("/admin/tickets");
+  await revalidateTenantPath("/admin");
   return { ok: true, data: undefined };
 }
 
@@ -561,8 +561,8 @@ export async function setUserSuspended(
     });
   });
 
-  revalidatePath("/admin/users");
-  revalidatePath("/admin/activity");
+  await revalidateTenantPath("/admin/users");
+  await revalidateTenantPath("/admin/activity");
   return { ok: true, data: undefined };
 }
 
@@ -615,8 +615,8 @@ export async function removeAdmin(userId: string): Promise<ActionResult> {
     });
   });
 
-  revalidatePath("/admin/admins");
-  revalidatePath("/admin/activity");
+  await revalidateTenantPath("/admin/admins");
+  await revalidateTenantPath("/admin/activity");
   return { ok: true, data: undefined };
 }
 
@@ -637,8 +637,8 @@ export async function markNotificationsRead(): Promise<ActionResult> {
     .set({ read: true })
     .where(and(eq(notifications.userId, actor.id), eq(notifications.read, false)));
 
-  revalidatePath("/dashboard/notifications");
-  revalidatePath("/admin");
+  await revalidateTenantPath("/dashboard/notifications");
+  await revalidateTenantPath("/admin");
   return { ok: true, data: undefined };
 }
 
@@ -684,8 +684,8 @@ export async function setMessageHandled(
     createdAt: new Date(),
   });
 
-  revalidatePath("/admin/messages");
-  revalidatePath("/admin/activity");
+  await revalidateTenantPath("/admin/messages");
+  await revalidateTenantPath("/admin/activity");
   return { ok: true, data: undefined };
 }
 
@@ -737,9 +737,9 @@ export async function promoteToAdmin(userId: string): Promise<ActionResult> {
     });
   });
 
-  revalidatePath("/admin/admins");
-  revalidatePath("/admin/users");
-  revalidatePath("/admin/activity");
+  await revalidateTenantPath("/admin/admins");
+  await revalidateTenantPath("/admin/users");
+  await revalidateTenantPath("/admin/activity");
   return { ok: true, data: undefined };
 }
 
@@ -756,7 +756,7 @@ export async function markNotificationRead(id: string): Promise<ActionResult> {
     .set({ read: true })
     .where(and(eq(notifications.id, id), eq(notifications.userId, actor.id)));
 
-  revalidatePath("/dashboard/notifications");
-  revalidatePath("/admin/notifications");
+  await revalidateTenantPath("/dashboard/notifications");
+  await revalidateTenantPath("/admin/notifications");
   return { ok: true, data: undefined };
 }

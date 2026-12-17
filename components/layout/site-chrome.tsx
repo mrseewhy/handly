@@ -31,7 +31,8 @@ export function SiteHeader() {
           <ButtonLink href="/sign-in" variant="ghost" size="sm">
             Sign in
           </ButtonLink>
-          <ButtonLink href="/sign-up" size="sm">
+          {/* Organisation sign-up (/register) arrives in step 5 of docs/multi-tenancy.md. */}
+          <ButtonLink href="/contact" size="sm">
             Get started
           </ButtonLink>
         </div>
@@ -57,7 +58,6 @@ export function SiteFooter() {
               <ul className="mt-3 space-y-2 text-sm">
                 <li><Link href="/features" className="text-muted-foreground hover:text-foreground">Features</Link></li>
                 <li><Link href="/pricing" className="text-muted-foreground hover:text-foreground">Pricing</Link></li>
-                <li><Link href="/sign-up" className="text-muted-foreground hover:text-foreground">Sign up</Link></li>
               </ul>
             </div>
             <div>
@@ -70,9 +70,7 @@ export function SiteFooter() {
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-subtle-foreground">Account</p>
               <ul className="mt-3 space-y-2 text-sm">
-                <li><Link href="/sign-in" className="text-muted-foreground hover:text-foreground">Sign in</Link></li>
-                <li><Link href="/forgot-password" className="text-muted-foreground hover:text-foreground">Forgot password</Link></li>
-                <li><Link href="/sign-in" className="text-muted-foreground hover:text-foreground">Sign in</Link></li>
+                <li><Link href="/sign-in" className="text-muted-foreground hover:text-foreground">Sign in to your workspace</Link></li>
               </ul>
             </div>
           </div>

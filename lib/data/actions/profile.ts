@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidateTenantPath } from "@/lib/data/revalidate";
 import { headers } from "next/headers";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -37,9 +37,9 @@ export async function updateProfile(input: { name: string }): Promise<ActionResu
     .where(eq(user.id, actor.id));
 
   // The shell shows the name, so refresh the areas that render it.
-  revalidatePath("/dashboard/settings");
-  revalidatePath("/dashboard");
-  revalidatePath("/admin");
+  await revalidateTenantPath("/dashboard/settings");
+  await revalidateTenantPath("/dashboard");
+  await revalidateTenantPath("/admin");
 
   return { ok: true, data: undefined };
 }

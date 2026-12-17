@@ -22,12 +22,19 @@ npm run db:seed           # demo users and tickets
 npm run dev               # http://localhost:3000
 ```
 
+Handly is multi-tenant: the root domain serves marketing, and each organisation
+has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
+resolve `*.localhost` without a hosts-file change); sign in there with the demo
+accounts the seed prints. `http://initech.localhost:3000` shows a suspended
+workspace. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
+
 `GEMINI_API_KEY` is optional; without it the AI features are off.
 
 ## Layout
 
 ```
-app/              routes: (public) marketing + auth, (dashboard) customers, (admin) agents
+proxy.ts          host routing: root domain as is, <slug>.<root> rewritten to /t/<slug>
+app/              routes: (root) marketing + workspace finder; t/[tenant]: auth, (dashboard) customers, (admin) agents
 components/       UI
 lib/data/dal/     reads; every function checks the session (requireActor / requireAdmin)
 lib/data/actions/ server actions (writes)

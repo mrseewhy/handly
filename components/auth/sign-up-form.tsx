@@ -16,13 +16,18 @@ import { signUpAction } from "@/lib/data/actions/auth";
 
 const formRules = {
   name: rules.minLength(2, "Enter your full name."),
-  email: rules.email("Enter a valid work email address."),
+  email: rules.email("Enter a valid email address."),
   password: rules.minLength(12, "Use at least 12 characters."),
 };
 
-const perks = ["Unlimited customers on every plan", "Cancel any time, keep your exports"];
+const perks = ["Track every request in one place", "Get notified when the team replies"];
 
-export function SignUpForm() {
+export function SignUpForm({
+  workspace,
+}: {
+  /** The organisation's name, from the subdomain this form is served on. */
+  workspace: string;
+}) {
   const { toast } = useToast();
   const { values, errors, setValue, touchAll, isValid } = useFormFields({
     rules: formRules,
@@ -84,7 +89,7 @@ export function SignUpForm() {
           <div className="mb-6 text-center">
             <h1 className="text-3xl font-semibold tracking-tight">Create your account</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Start your 14-day free trial. No credit card needed.
+              Create an account to get help from {workspace}.
             </p>
           </div>
 
