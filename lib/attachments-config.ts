@@ -8,6 +8,22 @@
 /** 10 MB: generous for screenshots and logs, small enough for Postgres. */
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
+/** Files per ticket or reply. */
+export const MAX_ATTACHMENTS_PER_MESSAGE = 5;
+
+/**
+ * Combined size of the files on one ticket or reply.
+ *
+ * Files travel inside the server action's request body, so this also sets
+ * `serverActions.bodySizeLimit` in next.config.ts (plus headroom for the
+ * message text and multipart overhead). Without that, Next's 1 MB default
+ * rejected any upload larger than 1 MB.
+ */
+export const MAX_MESSAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+/** Request-body limit for server actions: the attachment budget plus 1 MB for text and framing. */
+export const SERVER_ACTION_BODY_LIMIT_BYTES = MAX_MESSAGE_ATTACHMENT_BYTES + 1024 * 1024;
+
 /** Content types we are willing to store and serve back. */
 export const ALLOWED_ATTACHMENT_TYPES = [
   "image/png",
@@ -20,6 +36,9 @@ export const ALLOWED_ATTACHMENT_TYPES = [
   "application/zip",
   "application/json",
 ] as const;
+
+/** `accept` attribute for file inputs, derived from the allow-list. */
+export const ATTACHMENT_ACCEPT = ALLOWED_ATTACHMENT_TYPES.join(",");
 
 export type AllowedAttachmentType = (typeof ALLOWED_ATTACHMENT_TYPES)[number];
 
@@ -72,5 +91,24 @@ export function validateAttachment(file: AttachmentCandidate): string | null {
     return "That file type is not supported.";
   }
   if (!file.fileName || file.fileName.length > 200) return "That file name is not valid.";
+  return null;
+}
+
+/**
+ * Checks a whole message's files: each file, then the count and combined size.
+ * Returns the first problem, or null when the set may be stored.
+ */
+export function validateAttachmentSet(files: AttachmentCandidate[]): string | null {
+  if (files.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return `Attach at most ${MAX_ATTACHMENTS_PER_MESSAGE} files at a time.`;
+  }
+  for (const file of files) {
+    const problem = validateAttachment(file);
+    if (problem) return problem;
+  }
+  const total = files.reduce((sum, f) => sum + f.data.length, 0);
+  if (total > MAX_MESSAGE_ATTACHMENT_BYTES) {
+    return `Attachments must add up to ${MAX_MESSAGE_ATTACHMENT_BYTES / (1024 * 1024)} MB or less.`;
+  }
   return null;
 }

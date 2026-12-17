@@ -48,6 +48,16 @@ select prompt_version, kind,
 from ai_suggestions group by 1, 2;
 ```
 
+For drafts, `applied` means it went out as a public reply; asking for a new draft or turning it into an internal note records `dismissed`. Applied drafts also carry `payload->>'sentUnchanged'`, so "sent as is" can be told apart from "rewritten":
+
+```sql
+select prompt_version,
+       count(*) filter (where (payload->>'sentUnchanged')::boolean)::float / nullif(count(*), 0) as sent_unchanged
+from ai_suggestions where kind = 'draft' and status = 'applied' group by 1;
+```
+
+A draft the agent abandons without sending or redrafting stays `pending`.
+
 ## Evaluation
 
 See [`evaluation/README.md`](../evaluation/README.md): 22 triage cases and 10 draft cases, recorded once and scored offline. Latest: 31/32; the one failure is described there.

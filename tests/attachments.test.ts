@@ -11,7 +11,11 @@ import { describe, it } from "node:test";
 
 import {
   validateAttachment,
+  validateAttachmentSet,
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  SERVER_ACTION_BODY_LIMIT_BYTES,
 } from "../lib/attachments-config.ts";
 
 const bytes = (n: number) => Buffer.alloc(n, 1);
@@ -65,5 +69,32 @@ describe("validateAttachment", () => {
   it("rejects an overlong file name", () => {
     const long = { ...valid, fileName: `${"a".repeat(201)}.png` };
     assert.match(validateAttachment(long) ?? "", /name/i);
+  });
+});
+
+describe("validateAttachmentSet", () => {
+  const file = (n: number) => ({ fileName: "log.txt", contentType: "text/plain", data: { length: n } });
+
+  it("accepts files over 1 MB (the old server-action limit)", () => {
+    assert.equal(validateAttachmentSet([file(5 * 1024 * 1024)]), null);
+  });
+
+  it("rejects too many files", () => {
+    const many = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE + 1 }, () => file(10));
+    assert.match(validateAttachmentSet(many) ?? "", /at most/);
+  });
+
+  it("rejects a set whose combined size is over budget", () => {
+    const big = Array.from({ length: 3 }, () => file(MAX_ATTACHMENT_BYTES));
+    assert.match(validateAttachmentSet(big) ?? "", /add up to/);
+  });
+
+  it("still rejects a bad individual file", () => {
+    assert.equal(validateAttachmentSet([file(0)]), "That file is empty.");
+  });
+
+  it("leaves room in the request body for a full attachment budget", () => {
+    assert.ok(SERVER_ACTION_BODY_LIMIT_BYTES > MAX_MESSAGE_ATTACHMENT_BYTES);
+    assert.ok(MAX_MESSAGE_ATTACHMENT_BYTES >= MAX_ATTACHMENT_BYTES);
   });
 });

@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 
-/* Kept in sync with lib/ticket-config.ts (checked in lib/ai/taxonomy-check.ts). */
+/* Kept in sync with lib/ticket-config.ts (checked in tests/ai-guardrails.test.ts). */
 export const AI_CATEGORIES = [
   "billing",
   "technical",

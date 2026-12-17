@@ -16,7 +16,7 @@ export interface Ticket {
   status: "open" | "in_progress" | "pending" | "on_hold" | "resolved" | "closed";
   priority: "urgent" | "high" | "medium" | "low";
   category: "billing" | "technical" | "account" | "bug" | "feature_request" | "other";
-  creatorId: string;
+  creatorId: string | null;
   creatorName: string;
   creatorEmail: string;
   assigneeId: string | null;

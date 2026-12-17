@@ -10,7 +10,7 @@ import { activityLog, notifications, ticketReplies, tickets } from "@/lib/db/sch
 import { requireActor, requireAdmin, requireTicketReader } from "@/lib/data/dal/session";
 import {
   insertAttachments,
-  validateAttachment,
+  validateAttachmentSet,
   type NewAttachment,
 } from "@/lib/data/dal/attachments";
 import { adminIds, notifyUsers } from "@/lib/data/dal/notify";
@@ -22,6 +22,7 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "@/lib/ticket-config";
+import { isDoneStatus, resolvedAtFor, slaDeadlineFor } from "@/lib/ticket-rules";
 
 /* ------------------------------------------------------------------ */
 /* Result type                                                         */
@@ -30,14 +31,6 @@ import {
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
-
-/** SLA hours by priority (designsystem.md §2.6 / support policy). */
-const SLA_HOURS: Record<TicketPriority, number> = {
-  urgent: 4,
-  high: 8,
-  medium: 24,
-  low: 72,
-};
 
 function fail(error: string, fieldErrors?: Record<string, string>): ActionResult<never> {
   return { ok: false, error, fieldErrors };
@@ -79,13 +72,11 @@ export async function createTicket(
   }
 
   const files = input.files ?? [];
-  for (const file of files) {
-    const problem = validateAttachment(file);
-    if (problem) return fail(problem);
-  }
+  const fileProblem = validateAttachmentSet(files);
+  if (fileProblem) return fail(fileProblem);
 
   const now = new Date();
-  const slaDeadline = new Date(now.getTime() + SLA_HOURS[input.priority] * 3_600_000);
+  const slaDeadline = slaDeadlineFor(now, input.priority);
   const preview = description.length > 80 ? `${description.slice(0, 80)}…` : description;
   const replyId = randomUUID();
   const activityId = randomUUID();
@@ -205,10 +196,8 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
   if (body.length < 1 && files.length === 0) return fail("Write a reply before sending.");
   if (body.length > 10_000) return fail("Replies are limited to 10,000 characters.");
   if (input.internal && !isAdmin) return fail("Only staff can post internal notes.");
-  for (const file of files) {
-    const problem = validateAttachment(file);
-    if (problem) return fail(problem);
-  }
+  const fileProblem = validateAttachmentSet(files);
+  if (fileProblem) return fail(fileProblem);
 
   const [ticket] = await db
     .select({
@@ -265,14 +254,8 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
               unreadForCustomer: isAdmin,
               unreadForAdmin: !isAdmin,
               // Reopen a resolved ticket when the customer replies again.
-              status:
-                !isAdmin && (ticket.status === "resolved" || ticket.status === "closed")
-                  ? "open"
-                  : ticket.status,
-              resolvedAt:
-                !isAdmin && (ticket.status === "resolved" || ticket.status === "closed")
-                  ? null
-                  : undefined,
+              status: !isAdmin && isDoneStatus(ticket.status) ? "open" : ticket.status,
+              resolvedAt: !isAdmin && isDoneStatus(ticket.status) ? null : undefined,
             }),
       })
       .where(eq(tickets.id, ticket.id));
@@ -385,12 +368,32 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
       category: tickets.category,
       assigneeId: tickets.assigneeId,
       creatorId: tickets.creatorId,
+      createdAt: tickets.createdAt,
     })
     .from(tickets)
     .where(eq(tickets.id, input.displayId))
     .limit(1);
 
   if (!ticket) return fail("That ticket no longer exists.");
+
+  // Only an active admin can own a ticket. Checked here rather than left to the
+  // foreign key, which turned an unknown id into an unhandled 500 and accepted
+  // a customer's id without complaint.
+  if (input.assigneeId) {
+    const { user } = await import("@/lib/db/schema");
+    const [assignee] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(
+        and(
+          eq(user.id, input.assigneeId),
+          eq(user.role, "admin"),
+          sql`coalesce(${user.banned}, false) = false`,
+        ),
+      )
+      .limit(1);
+    if (!assignee) return fail("Tickets can only be assigned to an active admin.");
+  }
 
   const now = new Date();
   const events: string[] = [];
@@ -403,12 +406,15 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     if (input.status && input.status !== ticket.status) {
       patch.status = input.status;
       statusChanged = true;
-      if (input.status === "resolved") patch.resolvedAt = now;
-      if (input.status === "open") patch.resolvedAt = null;
+      const resolvedAt = resolvedAtFor(ticket.status, input.status, now);
+      if (resolvedAt !== undefined) patch.resolvedAt = resolvedAt;
       events.push(`Status changed to ${labelFor(input.status)}`);
     }
     if (input.priority && input.priority !== ticket.priority) {
       patch.priority = input.priority;
+      // The SLA follows the priority: raising a low ticket to urgent must not
+      // leave it with 72 hours. Measured from when the ticket was opened.
+      patch.slaDeadline = slaDeadlineFor(ticket.createdAt, input.priority);
       events.push(`Priority changed to ${labelFor(input.priority)}`);
     }
     if (input.category && input.category !== ticket.category) {
@@ -450,7 +456,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     });
 
     // The customer cares about progress on their own ticket.
-    if (statusChanged) {
+    if (statusChanged && ticket.creatorId) {
       // Earlier "new reply" alerts for this thread are superseded by the status
       // change; keeping them unread would bury the news that actually matters.
       await tx

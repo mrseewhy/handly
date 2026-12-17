@@ -249,8 +249,8 @@ function DangerCard() {
       <CardHeader>
         <CardTitle className="text-danger">Danger zone</CardTitle>
         <CardDescription>
-          Deleting your account removes your profile and sign-in. Tickets you own
-          must be closed first.
+          Deleting your account removes your profile and sign-in. Open tickets
+          must be resolved first; past tickets are kept as support history.
         </CardDescription>
       </CardHeader>
       <CardFooter>

@@ -143,11 +143,31 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
   }
 }
 
-/** Records whether the agent sent the draft, so drafts can be measured too. */
-export async function markDraftUsed(suggestionId: string, used: boolean): Promise<void> {
+/**
+ * Records what the agent did with a draft, so drafts can be measured too.
+ *
+ * `used` means it went out as a public reply. When `sentBody` is given, the
+ * payload also records whether it was sent unchanged, so "accepted" can be
+ * told apart from "rewritten from scratch".
+ */
+export async function markDraftUsed(
+  suggestionId: string,
+  used: boolean,
+  sentBody?: string,
+): Promise<void> {
   try {
     const actor = await requireAdmin();
-    await decideSuggestion(suggestionId, used ? "applied" : "dismissed", actor.id);
+    let sentUnchanged: boolean | undefined;
+    if (used && sentBody !== undefined) {
+      const row = await getSuggestion(suggestionId);
+      const reply = (row?.payload as CheckedDraft | null)?.reply;
+      if (row?.kind === "draft" && reply !== undefined) {
+        sentUnchanged = sentBody.trim() === reply.trim();
+      }
+    }
+    await decideSuggestion(suggestionId, used ? "applied" : "dismissed", actor.id, {
+      sentUnchanged,
+    });
   } catch {
     // Measurement only; never block sending a reply on it.
   }

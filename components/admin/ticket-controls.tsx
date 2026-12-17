@@ -45,8 +45,10 @@ export function AdminReplyForm({
         files: await filesToUploadInput(files),
       });
       if (result.ok) {
-        // Record whether the AI draft was sent, for measuring draft quality.
-        if (draft && !internal) void markDraftUsed(draft.suggestionId, true);
+        // Record what happened to the AI draft, for measuring draft quality:
+        // sent publicly counts as used (with whether it was edited); turned
+        // into an internal note counts as not used.
+        if (draft) void markDraftUsed(draft.suggestionId, !internal, body);
         setBody("");
         setFiles([]);
         setDraft(null);
@@ -58,6 +60,8 @@ export function AdminReplyForm({
 
   function requestDraft() {
     setError(null);
+    // Asking again means the current draft was not good enough.
+    if (draft) void markDraftUsed(draft.suggestionId, false);
     startDrafting(async () => {
       const result = await draftReply(displayId);
       if (!result.ok) {

@@ -21,7 +21,8 @@ interface NotifyTx {
 }
 
 export interface NotifyArgs {
-  userIds: string[];
+  /** Nulls (e.g. a deleted customer) are skipped. */
+  userIds: (string | null)[];
   title: string;
   body: string;
   /** Ticket display id, used to build a role-appropriate link. */

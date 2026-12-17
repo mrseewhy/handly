@@ -281,6 +281,27 @@ if (!connectionString) {
     });
   });
 
+  describe("account deletion", () => {
+    it("keeps a customer's tickets, with their snapshot, when the account is deleted", async () => {
+      const userId = `test_${randomUUID()}`;
+      await client.query(
+        `INSERT INTO auth."user" (id, name, email) VALUES ($1, 'Leaving Customer', $2)`,
+        [userId, `${userId}@example.com`],
+      );
+      const ticketId = await makeTicket(userId);
+
+      await client.query(`DELETE FROM auth."user" WHERE id=$1`, [userId]);
+
+      const row = await client.query(
+        "select creator_id, creator_name from tickets where id=$1",
+        [ticketId],
+      );
+      assert.equal(row.rowCount, 1, "migration 0005: the ticket must survive (run npm run db:migrate)");
+      assert.equal(row.rows[0].creator_id, null);
+      assert.equal(row.rows[0].creator_name, "Test User");
+    });
+  });
+
   describe("contact messages", () => {
     it("starts unhandled and can be marked handled", async () => {
       const id = randomUUID();

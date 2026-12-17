@@ -177,7 +177,7 @@ test.describe("profile & settings", () => {
 
   // Uses its own account so a password rotated by the previous test cannot
   // make this one fail for an unrelated reason.
-  test("deleting an account that owns tickets is refused", async ({ page }) => {
+  test("deleting an account with open tickets is refused", async ({ page }) => {
     await signIn(page, "dana");
     await page.goto("/dashboard/settings");
 
@@ -185,7 +185,7 @@ test.describe("profile & settings", () => {
     await page.locator("#delete-password").fill("handly-demo-2026");
     await page.getByRole("button", { name: /permanently delete/i }).click();
 
-    // Alex owns seeded tickets, so the guard must refuse rather than cascade.
+    // Alex has open seeded tickets, so the guard must refuse.
     await expect(page.locator('p[role="alert"]')).toContainText(
       /still own|still have|cannot delete/i,
       { timeout: 20_000 },

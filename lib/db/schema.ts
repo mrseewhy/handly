@@ -172,10 +172,12 @@ export const tickets = pgTable(
     status: ticketStatusEnum("status").notNull().default("open"),
     priority: ticketPriorityEnum("priority").notNull().default("medium"),
     category: ticketCategoryEnum("category").notNull().default("other"),
-    /** Customer who opened the ticket (auth.user.id). */
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * Customer who opened the ticket (auth.user.id). Null once that account is
+     * deleted: the ticket and its thread stay as support history, and the
+     * name/email snapshot below still says who it was.
+     */
+    creatorId: text("creator_id").references(() => user.id, { onDelete: "set null" }),
     /** Snapshot of the customer's details for list rendering without a join. */
     creatorName: text("creator_name").notNull(),
     creatorEmail: text("creator_email").notNull(),

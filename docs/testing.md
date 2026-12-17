@@ -4,7 +4,7 @@ Four layers. Each catches a class of bug the others cannot.
 
 | Command | What it runs | Needs |
 |---|---|---|
-| `npm test` | Unit tests (~100 ms) | nothing |
+| `npm test` | Unit tests (about a second) | nothing |
 | `npm run test:db` | Database integration tests | `DATABASE_URL` |
 | `npm run test:e2e` | Browser end-to-end tests (~8 min) | `DATABASE_URL` + Chromium |
 | `npm run typecheck` | `tsc` over app and tests | nothing |
@@ -17,7 +17,9 @@ Pure logic, no database, no session.
 | File | Covers |
 |---|---|
 | `tests/pagination.test.ts` | `parsePage` clamps junk/negative/huge page numbers; `makePage` totals and next/prev flags |
-| `tests/attachments.test.ts` | `validateAttachment` rejects empty, oversized, disallowed types, bad names |
+| `tests/attachments.test.ts` | `validateAttachment` rejects empty, oversized, disallowed types, bad names; `validateAttachmentSet` enforces file count and combined size |
+| `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
+| `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
 | `tests/ai-scoring.test.ts` | The evaluation scorer itself: tolerances, floors, whole-word name matching, promise detection |
 
@@ -27,11 +29,13 @@ in the config module: it is the server's enforcement point *and* unit-testable.
 
 ## 2. Database integration tests — `npm run test:db`
 
+Lives in `tests/integration/` so `npm test` never touches a database.
+
 Runs against the real `DATABASE_URL` inside a transaction that is **rolled back**,
 so it is safe against the demo database. Skips cleanly if `DATABASE_URL` is unset.
 
 Protects: `HND-<n>` derivation, monotonic numbering, tenant scoping, internal-note
-visibility, bytea round-trip, cascade delete, notification links, notification
+visibility, bytea round-trip, cascade delete, tickets kept when an account is deleted, notification links, notification
 scoping, stale-alert clearing, contact message lifecycle.
 
 ## 3. End-to-end tests — `npm run test:e2e`

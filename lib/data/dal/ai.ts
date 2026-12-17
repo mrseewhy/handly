@@ -80,10 +80,21 @@ export async function decideSuggestion(
   id: string,
   status: "applied" | "dismissed",
   actorId: string,
+  extra: { sentUnchanged?: boolean } = {},
 ): Promise<void> {
   await db
     .update(aiSuggestions)
-    .set({ status, decidedBy: actorId, decidedAt: new Date() })
+    .set({
+      status,
+      decidedBy: actorId,
+      decidedAt: new Date(),
+      // Merged into the stored draft so acceptance can be split by "sent as is".
+      ...(extra.sentUnchanged !== undefined
+        ? {
+            payload: sql`coalesce(${aiSuggestions.payload}, '{}'::jsonb) || ${JSON.stringify({ sentUnchanged: extra.sentUnchanged })}::jsonb`,
+          }
+        : {}),
+    })
     .where(and(eq(aiSuggestions.id, id), eq(aiSuggestions.status, "pending")));
 }
 

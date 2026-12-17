@@ -24,7 +24,8 @@ export interface TicketView {
   status: TicketStatus;
   priority: TicketPriority;
   category: TicketCategory;
-  creatorId: string;
+  /** Null once the customer deleted their account. */
+  creatorId: string | null;
   creatorName: string;
   creatorEmail: string;
   assigneeId: string | null;
@@ -78,7 +79,8 @@ interface TicketRowLike {
   status: TicketStatus;
   priority: TicketPriority;
   category: TicketCategory;
-  creatorId: string;
+  /** Null once the customer deleted their account. */
+  creatorId: string | null;
   creatorName: string;
   creatorEmail: string;
   assigneeId: string | null;
@@ -390,31 +392,24 @@ export async function getAdminStats(): Promise<AdminStats> {
     })
     .from(tickets);
 
-  const byDay = await db
-    .select({
-      day: sql<string>`to_char(date_trunc('day', ${tickets.createdAt}), 'Dy')`,
-      created: sql<number>`count(*)::int`,
-    })
-    .from(tickets)
-    .where(sql`${tickets.createdAt} >= now() - interval '7 days'`)
-    .groupBy(sql`date_trunc('day', ${tickets.createdAt})`)
-    .orderBy(sql`date_trunc('day', ${tickets.createdAt})`);
-
-  const resolvedByDay = await db
-    .select({
-      day: sql<string>`to_char(date_trunc('day', ${tickets.resolvedAt}), 'Dy')`,
-      resolved: sql<number>`count(*)::int`,
-    })
-    .from(tickets)
-    .where(
-      and(
-        sql`${tickets.resolvedAt} is not null`,
-        sql`${tickets.resolvedAt} >= now() - interval '7 days'`,
-      ),
-    )
-    .groupBy(sql`date_trunc('day', ${tickets.resolvedAt})`);
-
-  const resolvedMap = new Map(resolvedByDay.map((r) => [r.day, r.resolved]));
+  // One row per calendar day for the last 7 days, today included, so empty
+  // days still show and no two days share a weekday label. Keyed by the day
+  // itself rather than its "Dy" label, which collided when the window spanned
+  // 8 calendar days.
+  const byDay = await db.execute<{ label: string; created: number; resolved: number }>(sql`
+    select
+      to_char(d, 'Dy') as label,
+      (select count(*)::int from ${tickets}
+        where ${tickets.createdAt} >= d and ${tickets.createdAt} < d + interval '1 day') as created,
+      (select count(*)::int from ${tickets}
+        where ${tickets.resolvedAt} >= d and ${tickets.resolvedAt} < d + interval '1 day') as resolved
+    from generate_series(
+      date_trunc('day', now()) - interval '6 days',
+      date_trunc('day', now()),
+      interval '1 day'
+    ) as d
+    order by d
+  `);
 
   const byCategory = await db
     .select({
@@ -430,10 +425,10 @@ export async function getAdminStats(): Promise<AdminStats> {
     unanswered: counts?.unanswered ?? 0,
     resolvedToday: counts?.resolvedToday ?? 0,
     avgFirstResponseHours: Number(counts?.avgFirstResponse ?? 0),
-    ticketsByDay: byDay.map((d) => ({
-      label: d.day.trim(),
-      created: d.created,
-      resolved: resolvedMap.get(d.day) ?? 0,
+    ticketsByDay: byDay.rows.map((d) => ({
+      label: d.label.trim(),
+      created: Number(d.created),
+      resolved: Number(d.resolved),
     })),
     byCategory: byCategory.map((c) => ({
       label:

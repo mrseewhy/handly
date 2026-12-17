@@ -6,7 +6,11 @@ import { db } from "@/lib/db";
 import { attachments, ticketReplies, tickets } from "@/lib/db/schema";
 import { requireTicketReader } from "@/lib/data/dal/session";
 
-import { formatFileSize, validateAttachment } from "@/lib/attachments-config";
+import {
+  formatFileSize,
+  validateAttachment,
+  validateAttachmentSet,
+} from "@/lib/attachments-config";
 
 export interface AttachmentMeta {
   id: string;
@@ -167,4 +171,4 @@ export async function insertAttachments(
 }
 
 
-export { formatFileSize, validateAttachment };
+export { formatFileSize, validateAttachment, validateAttachmentSet };

@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Handly
 
-## Getting Started
+A customer support desk. Customers open tickets and reply; admins work a queue
+with assignment, SLA tracking, internal notes, attachments, notifications, an
+audit log and a contact-form inbox. Optional AI (Gemini) suggests triage and
+drafts replies for an agent to review; it never changes a ticket on its own.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 (App Router, server actions, `proxy.ts`) and React 19
+- Postgres via Drizzle ORM; attachments stored as `bytea`
+- Better Auth (email + password, admin plugin)
+- Tailwind CSS 4
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env      # set DATABASE_URL and BETTER_AUTH_SECRET
+npm install
+npm run db:migrate        # apply drizzle/ migrations
+npm run db:seed           # demo users and tickets
+npm run dev               # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`GEMINI_API_KEY` is optional; without it the AI features are off.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+app/              routes: (public) marketing + auth, (dashboard) customers, (admin) agents
+components/       UI
+lib/data/dal/     reads; every function checks the session (requireActor / requireAdmin)
+lib/data/actions/ server actions (writes)
+lib/ai/           triage + reply drafts: prompts, schemas, guardrails, Gemini client
+lib/db/           Drizzle schema and client
+drizzle/          SQL migrations
+evaluation/       offline AI evaluation (recorded model answers)
+tests/, e2e/      unit, database and Playwright tests
+```
 
-## Learn More
+`proxy.ts` only checks that a session cookie exists; real authorization always
+happens in the DAL.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm run typecheck`, `npm run lint` | static checks |
+| `npm test` | unit tests (no database) |
+| `npm run test:db` | database integration tests (rolled back) |
+| `npm run test:e2e` | Playwright, against a throwaway `<db>_e2e` database |
+| `npm run eval:replay` | score recorded AI answers offline |
+| `npm run db:generate` / `db:migrate` / `db:studio` | Drizzle |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [docs/testing.md](docs/testing.md) and [docs/ai.md](docs/ai.md).

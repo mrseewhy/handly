@@ -71,12 +71,15 @@ const createAuth = () =>
     // so an account with open tickets cannot be removed.
     deleteUser: { enabled: true },
     additionalFields: {
-      // Set at sign-up from the form, not editable afterwards.
+      // Never accepted from the client: sign-up and update-user must not let
+      // anyone choose "admin". Admins are made only by promoteToAdmin(). (The
+      // admin plugin also declares role with input: false, but this must not
+      // rely on that override.)
       role: {
         type: "string",
         required: false,
         defaultValue: "customer",
-        input: true,
+        input: false,
       },
     },
   },

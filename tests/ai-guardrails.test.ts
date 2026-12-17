@@ -238,3 +238,12 @@ describe("redact: our own addresses", () => {
     );
   });
 });
+
+describe("AI taxonomy", () => {
+  it("matches the ticket categories and priorities the app stores", async () => {
+    const config = await import("../lib/ticket-config.ts");
+    const schemas = await import("../lib/ai/schemas.ts");
+    assert.deepEqual([...schemas.AI_CATEGORIES], [...config.TICKET_CATEGORIES]);
+    assert.deepEqual([...schemas.AI_PRIORITIES], [...config.TICKET_PRIORITIES]);
+  });
+});

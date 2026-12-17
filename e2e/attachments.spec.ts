@@ -53,6 +53,41 @@ test.describe("attachments", () => {
     expect(response.headers()["content-disposition"]).toContain("attachment");
   });
 
+  // Server actions default to a 1 MB request body; files above that used to
+  // fail even though the UI allows 10 MB (see next.config.ts).
+  test("a file larger than 1 MB uploads and downloads intact", async ({ page }) => {
+    const subject = `Large attachment ${stamp()}`;
+    const bytes = Buffer.alloc(3 * 1024 * 1024, "a");
+    await signIn(page, "alex");
+    await page.goto("/dashboard/tickets/new");
+
+    await page.getByLabel("Subject").fill(subject);
+    await page.getByLabel("Description").fill(
+      "Attaching a large export file that shows the problem in detail.",
+    );
+    await page.getByLabel("Category").selectOption("bug");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "big-export.txt",
+      mimeType: "text/plain",
+      buffer: bytes,
+    });
+    await expect(page.getByText(/big-export\.txt/).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /submit ticket/i }).click();
+    await expect(page.getByText("Ticket created")).toBeVisible({ timeout: 30_000 });
+
+    const ticketHref = await page
+      .getByRole("link", { name: /open ticket/i })
+      .getAttribute("href");
+    await page.goto(ticketHref!);
+    const link = page.getByRole("link", { name: /big-export\.txt/i });
+    await expect(link).toBeVisible({ timeout: 20_000 });
+
+    const response = await page.request.get((await link.getAttribute("href"))!);
+    expect(response.status()).toBe(200);
+    expect((await response.body()).length).toBe(bytes.length);
+  });
+
   test("an oversized file is rejected before upload", async ({ page }) => {
     await signIn(page, "alex");
     await page.goto("/dashboard/tickets/new");

@@ -3,20 +3,13 @@
 import { useRef, useState } from "react";
 import { Paperclip, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { MAX_ATTACHMENT_BYTES, formatFileSize } from "@/lib/attachments-config";
-
-/** Kept in sync with the DAL allow-list; the server re-validates every file. */
-const ACCEPT = [
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "application/pdf",
-  "text/plain",
-  "text/csv",
-  "application/zip",
-  "application/json",
-].join(",");
+import {
+  ATTACHMENT_ACCEPT,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  formatFileSize,
+} from "@/lib/attachments-config";
 
 /**
  * File picker for tickets and replies.
@@ -44,11 +37,20 @@ export function AttachmentPicker({
     const next = [...files];
     for (const file of Array.from(selected)) {
       if (file.size > MAX_ATTACHMENT_BYTES) {
-        setError(`${file.name} is larger than 10 MB.`);
+        setError(`${file.name} is larger than ${formatFileSize(MAX_ATTACHMENT_BYTES)}.`);
         continue;
       }
       // Skip exact duplicates picked twice.
       if (next.some((f) => f.name === file.name && f.size === file.size)) continue;
+      if (next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        setError(`Attach at most ${MAX_ATTACHMENTS_PER_MESSAGE} files at a time.`);
+        break;
+      }
+      const total = next.reduce((sum, f) => sum + f.size, 0) + file.size;
+      if (total > MAX_MESSAGE_ATTACHMENT_BYTES) {
+        setError(`Attachments must add up to ${formatFileSize(MAX_MESSAGE_ATTACHMENT_BYTES)} or less.`);
+        continue;
+      }
       next.push(file);
     }
     onChange(next);
@@ -66,7 +68,7 @@ export function AttachmentPicker({
         ref={inputRef}
         type="file"
         multiple
-        accept={ACCEPT}
+        accept={ATTACHMENT_ACCEPT}
         className="sr-only"
         id="attachment-input"
         disabled={disabled}

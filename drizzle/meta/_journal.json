@@ -36,6 +36,13 @@
       "when": 1797393338256,
       "tag": "0004_ai_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797544826274,
+      "tag": "0005_keep_tickets_on_account_delete",
+      "breakpoints": true
     }
   ]
 }
