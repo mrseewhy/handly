@@ -1,0 +1,323 @@
+# Multi-tenancy design
+
+Status: **proposed** · Last updated: 2026-12-17
+
+Handly today is a single helpdesk: one pool of users, one pool of tickets. This document describes how it becomes a multi-tenant product where organisations register on the root domain, choose a subdomain, and run their own isolated Handly there.
+
+No code has been written for this yet. Each section ends with what changes in the codebase.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Who can register on the root domain | **Organisations only.** The form creates the organisation and its owner account. |
+| Customers | **Open sign-up** on the organisation's subdomain (`acme.handly.com/sign-up`). |
+| Staff | **Invite only.** Admins invite agents and admins. Nobody can sign up as staff. |
+| Identity | **Separate accounts per organisation.** `jane@x.com` at Acme and `jane@x.com` at Globex are two unrelated accounts with separate passwords. |
+| Roles inside an organisation | **Owner, Admin, Agent, Customer** (see §6). |
+| Platform staff | A **super-admin console** on the root domain that lists, suspends and deletes organisations. |
+| Existing data | **Start fresh.** The schema is rewritten; existing rows are dropped; the seed creates demo organisations. |
+
+## 2. Goals and non-goals
+
+**Goals**
+
+- An organisation can never read, change, search or be suggested another organisation's data, including through the AI features.
+- One codebase, one deployment and one database serve every tenant.
+- Isolation rests on a small number of choke points that tests can cover, not on every query remembering a filter.
+
+**Not in this phase** (see §14)
+
+- Custom domains (`support.acme.com`)
+- Billing and plans
+- Per-organisation branding beyond the name
+- Moving an organisation to a new subdomain
+
+## 3. Domains and hosts
+
+```
+handly.com                  root: marketing, organisation sign-up, super-admin console
+www.handly.com              redirects to handly.com
+acme.handly.com             tenant "acme": the helpdesk (customer + staff areas)
+<reserved>.handly.com       404 (see reserved list)
+```
+
+`ROOT_DOMAIN` is a new environment variable: `handly.com` in production and `localhost:3000` in development. Local tenants are `acme.localhost:3000`. Browsers resolve `*.localhost` to 127.0.0.1 without editing `/etc/hosts`.
+
+### Subdomain rules
+
+- 3 to 30 characters, `a-z`, `0-9` and `-`, no leading or trailing hyphen, no `--`.
+- Stored lowercase and unique.
+- **Fixed after creation** in this phase. Renaming would break every bookmark, session and emailed link. Renames are a later feature, with redirects.
+- **Reserved** (never available): `www`, `app`, `api`, `admin`, `platform`, `auth`, `login`, `signin`, `signup`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `static`, `assets`, `cdn`, `dev`, `staging`, `test`, `demo`, `handly`, plus anything in an obvious-abuse list (brand names of banks and payment providers). The list lives in one module and is unit-tested.
+
+## 4. Request routing
+
+### 4.1 Proxy (`proxy.ts`)
+
+Next 16's proxy runs on the Node.js runtime. It stays cheap: it **parses the host and rewrites the path** but does not query the database.
+
+1. Read the `host` header and strip the port. If it equals `ROOT_DOMAIN`, the request is for the **root app**. If it is `<label>.ROOT_DOMAIN` with a single valid, non-reserved label, it is for **tenant `<label>`**. Anything else returns 404.
+2. **Root host:** serve as is. Block `/t/*` (the internal tenant segment) with 404.
+3. **Tenant host:** rewrite `/<path>` to `/t/<label>/<path>`. The browser URL stays `acme.handly.com/<path>`.
+4. Keep today's session-cookie gate, applied to the paths that need it on each kind of host.
+
+A request to `acme.handly.com/t/globex/...` is rewritten to `/t/acme/t/globex/...`, which matches nothing and returns 404. The tenant in the path therefore always comes from the host.
+
+### 4.2 App directory
+
+```
+app/
+  (root)/                      handly.com
+    (marketing)/               /, /features, /pricing, /about, /contact
+    register/                  organisation sign-up
+    sign-in/                   super-admin sign-in
+    platform/                  super-admin console (orgs list, org detail)
+  t/[tenant]/                  <tenant>.handly.com (via rewrite)
+    layout.tsx                 resolves the tenant; 404 if missing, "suspended" page if suspended
+    (auth)/                    /sign-in, /sign-up, /forgot-password, /reset-password, /invite/[token]
+    (dashboard)/dashboard/...  customer area (moved from today's app/(dashboard))
+    (admin)/admin/...          staff area (moved from today's app/(admin))
+  api/
+    auth/[...all]/route.ts     resolves the tenant from the host itself (see §5)
+    attachments/[id]/route.ts  tenant-scoped
+```
+
+The tenant home page (`acme.handly.com/`) sends signed-in users to their area and shows a minimal page with the organisation's name and Sign in / Sign up links to everyone else.
+
+### 4.3 Resolving the tenant: `requireTenant()`
+
+A new DAL module, `lib/data/dal/tenant.ts`:
+
+- `getTenant()` reads the host through `headers()`, parses it with the same function the proxy uses, and loads the organisation by slug. It is wrapped in `cache()` so it runs once per render.
+- `requireTenant()` throws `notFound()` when the organisation is missing and a `TenantSuspendedError` when it is suspended.
+- The `[tenant]` route param is used **only to check** that it matches the host. The host is the source of truth.
+
+Server actions and route handlers run on the same host as the page, so they resolve the tenant the same way.
+
+**Changes:** `proxy.ts` rewritten, routes moved under `app/(root)` and `app/t/[tenant]`, new `lib/tenant-host.ts` (pure host parser plus reserved list, unit-tested), new `lib/data/dal/tenant.ts`.
+
+## 5. Authentication
+
+Better Auth stays. It needs three changes: users scoped to an organisation, a base URL per host, and cookies that stay on their own subdomain.
+
+### 5.1 Users scoped to an organisation
+
+`auth.user` gets an `organization_id` column. Email is unique on `(organization_id, email)`, not globally. Platform super-admins have `organization_id = NULL` and live in the same table.
+
+Better Auth looks users up by email (sign-in, sign-up's "already exists" check, password reset). To make those lookups tenant-scoped, Handly builds **one Better Auth instance per tenant** and gives it a **wrapped Drizzle adapter**:
+
+- Every `findOne`, `findMany`, `count`, `update`, `updateMany`, `delete` and `deleteMany` on the `user` model gets an extra `organization_id = <tenant>` condition (`IS NULL` for the root instance).
+- Every `create` on `user` sets `organization_id`.
+- Sessions, accounts and verification rows reach users only through `user_id`. Each instance also checks that a session's user belongs to its organisation before returning the session, so a session token from one tenant is useless on another even if it were copied across.
+
+Instances are cached in memory by organisation id, with a size limit. `lib/auth.ts` exports `getAuthFor(tenant)` in place of today's single `auth` proxy. `app/api/auth/[...all]/route.ts` resolves the tenant from the host and dispatches to that tenant's instance.
+
+Alternatives considered:
+
+- **Better Auth's organization plugin.** It models one user who belongs to many organisations, which is the opposite of our decision. Rejected.
+- **Namespacing emails** (storing `acme:jane@x.com`). It leaks into every email and display and breaks password-reset and email tooling. Rejected.
+- **Postgres row-level security on `auth.user`.** It's sound, but needs a transaction per auth call to set the tenant. It's kept as a later hardening step (§9.3) rather than the primary mechanism.
+
+### 5.2 Base URL and trusted origins
+
+Use Better Auth's dynamic `baseURL` with `allowedHosts: [ROOT_DOMAIN, "*." + ROOT_DOMAIN]`. Reset links, redirects and callbacks are then built from the host the request came in on, so an Acme reset email links to `acme.handly.com`. `trustedOrigins` becomes a function that returns the request's own origin when it parses as root or a valid tenant.
+
+### 5.3 Cookies
+
+- **Host-only cookies** (no `Domain` attribute, and `crossSubDomainCookies` stays off). A session set on `acme.handly.com` is never sent to `globex.handly.com` or `handly.com`.
+- The cookie name stays the same on every host. Host-only scoping already keeps the cookies apart.
+
+### 5.4 From organisation sign-up to the tenant
+
+The root form (`handly.com/register`) collects the organisation name, subdomain, owner name, email and password. In one transaction it:
+
+1. validates the subdomain (format, reserved, unique) and rate-limits by IP,
+2. creates the `organizations` row,
+3. creates the owner user (`role = owner`) through that tenant's auth instance,
+4. creates a **single-use handoff token** (random, about 60 seconds, stored hashed in `auth.verification`),
+5. redirects to `https://acme.handly.com/api/handoff?token=…`. That route consumes the token, creates a session on the tenant host and redirects to `/admin`.
+
+The root host cannot set a cookie for the subdomain, which is why the handoff step exists. If the handoff fails or expires, the owner lands on `acme.handly.com/sign-in` with the email filled in. We should check whether Better Auth's `one-time-token` plugin covers step 5 before building it ourselves.
+
+### 5.5 Customer sign-up, staff invites and password reset
+
+- **Customer sign-up** on `acme.handly.com/sign-up` creates a `customer` in Acme, and nothing else. Sign-up on the root host is for organisations only.
+- **Staff invites:** an admin enters an email and a role (agent or admin). An `invitations` row with a hashed token and a 7-day expiry is created, and the link `acme.handly.com/invite/<token>` lets the person set a name and password. If an Acme customer already has that email, the invite **upgrades** that account instead of creating a second one, after the person signs in.
+- **Password reset** is tenant-scoped automatically, because the reset request looks the user up through the tenant's instance.
+- **Email delivery:** today reset links are written to the server log. With open sign-up across many tenants that stops being acceptable: invites, resets and later email verification all need a real provider. Choosing one is a **prerequisite for launch** (§13), though not for building the rest.
+
+### 5.6 Remove the admin plugin
+
+Better Auth's `admin` plugin is not called anywhere in the app, but it exposes endpoints (`/api/auth/admin/*`) that only understand a global `role === "admin"`. It is removed, along with the `impersonated_by`, `banned`, `ban_reason` and `ban_expires` columns. Roles and suspensions are handled by our own DAL.
+
+**Changes:** `lib/auth.ts` rewritten (tenant-scoped instances, wrapped adapter, dynamic base URL), auth route handler, new handoff route, invite flow, `lib/data/actions/auth.ts` updated, admin plugin removed.
+
+## 6. Roles and permissions
+
+`auth.user.role` holds one of `owner | admin | agent | customer` for tenant users, or `platform_admin` for root users (where `organization_id` is NULL). Each user belongs to exactly one organisation, so a membership table is not needed.
+
+| Capability | Owner | Admin | Agent | Customer |
+|---|:-:|:-:|:-:|:-:|
+| Create and view own tickets, reply | ✓ | ✓ | ✓ | ✓ |
+| View all tickets, reply, internal notes | ✓ | ✓ | ✓ | |
+| Assign tickets, change status and priority | ✓ | ✓ | ✓ | |
+| Use AI triage and drafts | ✓ | ✓ | ✓ | |
+| View and manage customers (suspend, delete) | ✓ | ✓ | | |
+| Invite staff, change staff roles, remove staff | ✓ | ✓ (not owners) | | |
+| Organisation settings (name) | ✓ | ✓ | | |
+| Transfer ownership, delete organisation | ✓ | | | |
+
+Rules:
+
+- There is always **exactly one owner**. The owner cannot delete their account or be demoted without first transferring ownership to an admin.
+- Nobody can change their own role.
+- Today's `Role = "admin" | "customer"` in `lib/data/dal/session.ts` becomes the four roles, with helpers `requireStaff()` (owner, admin, agent), `requireOrgAdmin()` (owner, admin) and `requireOwner()`. `requireAdmin()` call sites move to whichever of those fits.
+- The `/admin` area is for staff. Menu items are shown or hidden by role, and every action checks its role again in the DAL.
+
+## 7. Data model
+
+### 7.1 New tables
+
+```
+organizations
+  id                  text pk
+  slug                text unique, not null           -- the subdomain
+  name                text not null
+  status              enum(active, suspended) default active
+  suspended_at        timestamptz
+  suspended_reason    text
+  next_ticket_number  integer not null default 1       -- see 7.3
+  created_at, updated_at
+
+invitations
+  id, organization_id → organizations (cascade)
+  email, role (admin|agent), token_hash unique, invited_by → user
+  expires_at, accepted_at, created_at
+  unique (organization_id, email) where accepted_at is null
+
+platform_audit_log
+  id, actor_id → user, action (org_created|org_suspended|org_restored|org_deleted),
+  organization_id (no FK; the org may be gone), organization_slug, detail jsonb, created_at
+```
+
+### 7.2 Every tenant table gets `organization_id`
+
+`auth.user` (nullable, for platform admins), `tickets`, `ticket_replies`, `attachments`, `activity_log`, `notifications`, `ai_suggestions` and `invitations` all get `organization_id text not null references organizations(id) on delete cascade`. Deleting an organisation removes all of its data in one statement.
+
+**References across tenants are impossible at the database level.** Each tenant table gets `unique (organization_id, id)`, and child tables reference parents through **composite foreign keys**:
+
+- `ticket_replies (organization_id, ticket_id) → tickets (organization_id, id)`
+- `tickets (organization_id, assignee_id) → auth.user (organization_id, id)`. An Acme ticket can't be assigned to a Globex agent even if the DAL had a bug.
+- The same applies to `creator_id`, `author_id`, `uploader_id`, `notifications.user_id`, `ai_suggestions.ticket_id` and `decided_by`.
+
+Nullable user references (`set null` on account deletion) use `ON DELETE SET NULL (assignee_id)`, so only the user column is nulled and the organisation column is left alone. **That syntax needs Postgres 15 or later**, which needs checking for the production database. Drizzle's schema builder can't express the column list, so these foreign keys are written as raw SQL in the migration, with a comment in `schema.ts` pointing to them.
+
+`contact_messages` stays **platform-level**. The contact form is only on the root marketing site, and its messages move from the tenant admin area into the super-admin console.
+
+Indexes: every existing btree index gets `organization_id` as its first column (for example `(organization_id, status)`, `(organization_id, updated_at)`), because every query filters on it. The full-text GIN index on `to_tsvector(subject || ' ' || description)` stays as it is, and Postgres combines it with the `(organization_id, status)` index. If that turns out to be slow for large tenants, a combined GIN index with the `btree_gin` extension is the next step, but only after measuring.
+
+### 7.3 Ticket numbers per organisation
+
+Today `HND-<n>` comes from one global identity column, and the display id is the primary key. With many tenants that would leak volume (Acme's first ticket being HND-5731) and collide if made per-tenant.
+
+- `tickets.id` becomes an opaque random id (the primary key, used in foreign keys).
+- `tickets.number integer not null` is unique on `(organization_id, number)`.
+- When a ticket is created, the number comes from `UPDATE organizations SET next_ticket_number = next_ticket_number + 1 WHERE id = $1 RETURNING next_ticket_number - 1`, in the same transaction as the insert. The row lock serialises creation per tenant without blocking other tenants.
+- The display id stays `HND-<number>` and URLs stay `/tickets/HND-12`, resolved by `(organization_id, number)`. A per-organisation prefix (`ACME-12`) is a small later addition (`organizations.ticket_prefix`).
+- `lib/ai/guardrails.ts` matches `\bHND-\d+\b`, which still works.
+
+### 7.4 Migrations
+
+We're starting fresh, so the six existing migrations are replaced by **one new baseline migration**, and the database is reset in each environment. That is destructive by design: it drops the current tables and data.
+
+**Changes:** `lib/db/schema.ts` rewritten, `drizzle/` reset to a new baseline, `scripts/seed.ts` rewritten (§11).
+
+## 8. Data access layer
+
+Today every DAL function resolves the actor through `requireActor()` and the queries assume a single tenant. After this change:
+
+- `requireActor()` returns `{ ...actor, organizationId }`, and checks that the session user's `organization_id` equals `requireTenant().id`. A mismatch is treated as signed out.
+- **Every query on a tenant table filters on `organization_id`**, and every insert sets it from the actor or the tenant, never from client input. Within the DAL, a small helper (`tenantScope(table, orgId)`) produces the condition, so the pattern is easy to spot in review.
+- Lookups by id (`getTicket(displayId)`, attachment download, notification read) always use **id AND organization_id**, so another tenant's id returns "not found", not "forbidden". Existence isn't leaked either.
+- `lib/data/dal/people.ts` (user lists, promote, ban, delete) becomes staff and customer management inside one organisation, following the role rules in §6.
+- `app/api/attachments/[id]/route.ts` resolves the tenant from the host and loads `(organization_id, id)`.
+- Rate-limit keys are prefixed with the tenant slug (`acme:sign-in:<ip>`). Organisation registration gets its own strict limit, and Turnstile is a candidate before launch.
+
+## 9. AI isolation
+
+### 9.1 Drafts must use only the tenant's history
+
+`findSimilarResolved()` in `lib/data/dal/ai.ts` grounds drafts in other resolved tickets. Without a tenant filter, it would put **Globex's support history into Acme's drafts**, which is the most damaging leak this design has to prevent.
+
+- `findSimilarResolved` takes the organisation id and filters both the ticket search and the answers query on it.
+- The draft check that blocks other customers' names and ticket ids stays as it is. It is a second line of defence, not the isolation mechanism.
+
+### 9.2 Triage, storage and cost
+
+- `ai_suggestions` carries `organization_id`. `triage-job.ts` receives it from `createTicket` and writes it.
+- Gemini uses one platform API key. Per-organisation daily limits on AI calls are recorded from day one (a count per organisation per day) so one tenant can't exhaust the shared quota. Enforcement can follow.
+
+### 9.3 Tests
+
+- An integration test seeds two organisations with near-identical resolved tickets, then asserts that a draft request in one only ever retrieves tickets from that organisation.
+- The offline evaluation (`evaluation/`) tests the model and prompts, not retrieval, so it doesn't change. The cross-tenant guarantee is tested where retrieval happens, in the database tests.
+
+## 10. Super-admin console
+
+On the root domain at `handly.com/platform`, signed in through `handly.com/sign-in` with a `platform_admin` account (`organization_id = NULL`).
+
+- Platform admins are created **only by a CLI script** (`npm run platform:create-admin`), never through a form.
+- **Organisations list:** name, subdomain, owner email, created date, status, ticket and user counts.
+- **Organisation detail:** the same, plus Suspend (with a reason), Restore and Delete.
+- **Suspend:** the tenant layout and `requireTenant()` show a "This workspace is suspended" page, and all of its sessions are revoked. Data is kept.
+- **Delete:** allowed only for an already-suspended organisation, and the slug must be typed to confirm. It cascades through every tenant table. The slug stays reserved for 30 days so it can't be re-registered at once by someone else.
+- **Contact messages** from the marketing site.
+- Every action is written to `platform_audit_log`.
+- Platform admins **cannot read tenant tickets** in this phase. If support access is needed later, it should be explicit, time-limited and audited, not a default view.
+
+## 11. Local development, seed and configuration
+
+- `.env.example` gains `ROOT_DOMAIN=localhost:3000`. `BETTER_AUTH_URL` is removed (the base URL is dynamic).
+- `next.config.ts`: `allowedDevOrigins: ["*.localhost"]`. Server actions need no `allowedOrigins` change, because the `Origin` and `host` of a tenant page are the same.
+- **Seed:** two organisations (`acme`, `globex`), each with an owner, an admin, an agent, customers and tickets, including **one email that exists in both** to exercise per-tenant identity. It also creates one platform admin. Seeded passwords are written to `.env.example` comments or a seed README, as today.
+- **Production hosting:** needs a wildcard DNS record (`*.handly.com`) and a wildcard TLS certificate. On Vercel, a wildcard domain requires the domain's nameservers to point to Vercel. To be confirmed against the chosen host before step 7 in §13.
+
+## 12. Testing
+
+| Level | What it proves |
+|---|---|
+| Unit (`tests/`) | Host parsing (root, tenant, reserved, malformed, ports, uppercase, `www`), subdomain validation, role permission rules, ticket display ids |
+| Integration (`tests/integration/`) | The same email can sign up at two organisations. Reads by id across tenants return not found. Composite FKs reject cross-tenant assignment and replies. Ticket numbers start at 1 per organisation and stay unique under concurrent creation. AI similar-ticket search stays inside the tenant. Deleting an organisation removes all of its rows. |
+| End-to-end (`e2e/`) | Register an organisation and land in its admin area on the subdomain. A customer signs up on the subdomain. A session cookie from `acme.localhost` is not sent to `globex.localhost`. Staff invite and accept. A suspended organisation shows the suspended page. The super-admin can suspend and restore. |
+
+There is also one **cross-tenant sweep test**. With a signed-in Acme user, it requests every tenant route and every attachment and ticket id that belongs to Globex, and asserts 404 for each. It is the regression net for anyone who adds a query without the tenant filter later.
+
+## 13. Delivery plan
+
+Each step leaves the app working and tested.
+
+1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests.
+2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), admin plugin columns removed, new seed.
+3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, dynamic base URL, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Integration tests for per-tenant identity.
+4. **DAL and actions:** tenant filter on every query and insert, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Cross-tenant sweep test.
+5. **Organisation sign-up and staff:** root registration form, handoff into the tenant, staff invites, ownership transfer.
+6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test.
+7. **Super-admin console:** create-admin script, organisations list and detail, suspend/restore/delete, contact messages, audit log.
+8. **Launch prerequisites:** email provider (invites, resets, email verification for customer sign-up), wildcard DNS and TLS, Turnstile on organisation registration, Postgres 15+ confirmed.
+
+## 14. Later
+
+- **Custom domains** (`support.acme.com`): a `domains` table, host lookup by full domain, certificates per domain.
+- **Billing and plans**, with per-plan limits on agents and AI calls.
+- **Branding:** logo, colour, ticket prefix.
+- **Row-level security** as a second net under the DAL: `SET LOCAL app.organization_id` per transaction and policies on every tenant table.
+- **Subdomain renames** with redirects from the old slug.
+- **Audited, time-limited support access** for platform staff.
+
+## 15. Open questions
+
+1. **Email provider:** which one (Resend, Postmark, SES)? It blocks launch, not development.
+2. **Customer email verification:** with open sign-up, should a customer verify their email before they can open tickets? Recommended: yes, once a provider exists.
+3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up.
+4. **Organisation sign-up abuse:** is Turnstile plus rate limiting enough, or should new organisations need approval in the super-admin console before going live?
