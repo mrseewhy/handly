@@ -5,9 +5,15 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { aiSuggestions, ticketReplies, tickets } from "@/lib/db/schema";
-import { prepareExamples, searchTerms, type PastTicket } from "@/lib/ai/guardrails";
+import { findSimilarResolved as findSimilarResolvedIn } from "@/lib/ai/similar-tickets";
+import {
+  getAiUsageToday as getAiUsageTodayIn,
+  reserveAiCall as reserveAiCallIn,
+  type AiCallKind,
+  type AiUsageToday,
+} from "@/lib/ai/usage";
+import { requireStaff } from "@/lib/data/dal/session";
 import type { CheckedDraft, TriageSuggestion } from "@/lib/ai/guardrails";
-import type { DraftExample } from "@/lib/ai/prompts";
 import { PROMPT_VERSION } from "@/lib/ai/prompts";
 
 /* ------------------------------------------------------------------ */
@@ -174,96 +180,32 @@ export async function getPublicThread(organizationId: string, ticketId: string) 
     .map((r) => ({ from: r.kind, body: r.body.slice(0, 4_000) }));
 }
 
-export interface SimilarTickets {
-  examples: DraftExample[];
-  /** Names on those tickets, so the draft can be checked for leaks. */
-  names: string[];
-}
+export type { SimilarTickets } from "@/lib/ai/similar-tickets";
 
-/**
- * Finds up to `limit` resolved tickets that look like this one and have an
- * agent answer, using Postgres full-text search (GIN index tickets_search_idx).
- *
- * Full-text search rather than embeddings: support tickets share vocabulary
- * ("invoice", "reset link", "export"), the data already lives in Postgres, and
- * it needs no second provider or vector store. Everything returned is redacted,
- * because these tickets belong to other customers.
- *
- * Only this workspace's tickets: another company's support history must never
- * reach a draft (docs/multi-tenancy.md §9.1).
- */
-export async function findSimilarResolved(
+/** Similar resolved tickets in this workspace (see lib/ai/similar-tickets.ts). */
+export function findSimilarResolved(
   organizationId: string,
   ticket: { id: string; subject: string; description: string },
   limit = 3,
-): Promise<SimilarTickets> {
-  const terms = searchTerms(`${ticket.subject} ${ticket.description}`);
-  if (!terms) return { examples: [], names: [] };
+) {
+  return findSimilarResolvedIn(db, organizationId, ticket, limit);
+}
 
-  const doc = sql`to_tsvector('english', ${tickets.subject} || ' ' || ${tickets.description})`;
-  const query = sql`to_tsquery('english', ${terms})`;
+/* ------------------------------------------------------------------ */
+/* Usage (see lib/ai/usage.ts)                                         */
+/* ------------------------------------------------------------------ */
 
-  const matches = await db
-    .select({
-      id: tickets.id,
-      subject: tickets.subject,
-      description: tickets.description,
-      creatorName: tickets.creatorName,
-      rank: sql<number>`ts_rank(${doc}, ${query})`,
-    })
-    .from(tickets)
-    .where(
-      and(
-        eq(tickets.organizationId, organizationId),
-        inArray(tickets.status, ["resolved", "closed"]),
-        sql`${tickets.id} <> ${ticket.id}`,
-        sql`${doc} @@ ${query}`,
-      ),
-    )
-    .orderBy(desc(sql`ts_rank(${doc}, ${query})`))
-    .limit(limit * 2);
+/** Message shown when a workspace has used today's AI allowance. */
+export const AI_LIMIT_REACHED =
+  "This workspace has used today's AI allowance. It resets at midnight UTC.";
 
-  if (matches.length === 0) return { examples: [], names: [] };
+/** Takes one slot of the workspace's daily AI allowance; false when it is used up. */
+export function reserveAiCall(organizationId: string, kind: AiCallKind): Promise<boolean> {
+  return reserveAiCallIn(db, organizationId, kind);
+}
 
-  // The most recent public agent answer on each match; internal notes excluded.
-  const answers = await db
-    .select({
-      ticketId: ticketReplies.ticketId,
-      body: ticketReplies.body,
-      authorName: ticketReplies.authorName,
-      createdAt: ticketReplies.createdAt,
-    })
-    .from(ticketReplies)
-    .where(
-      and(
-        eq(ticketReplies.organizationId, organizationId),
-        inArray(
-          ticketReplies.ticketId,
-          matches.map((m) => m.id),
-        ),
-        eq(ticketReplies.kind, "agent"),
-      ),
-    )
-    .orderBy(desc(ticketReplies.createdAt));
-
-  const latest = new Map<string, string>();
-  for (const a of answers) {
-    if (a.body?.trim() && !latest.has(a.ticketId)) latest.set(a.ticketId, a.body);
-  }
-
-  const rows: PastTicket[] = [];
-  for (const m of matches) {
-    const answer = latest.get(m.id);
-    if (!answer) continue;
-    rows.push({
-      id: m.id,
-      subject: m.subject,
-      description: m.description,
-      answer,
-      customerName: m.creatorName,
-    });
-    if (rows.length === limit) break;
-  }
-
-  return prepareExamples(rows);
+/** Today's AI usage for the signed-in staff member's workspace. */
+export async function getAiUsageToday(): Promise<AiUsageToday> {
+  const { organizationId } = await requireStaff();
+  return getAiUsageTodayIn(db, organizationId);
 }

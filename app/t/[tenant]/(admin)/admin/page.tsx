@@ -5,6 +5,7 @@ import {
   CircleDot,
   Clock,
   MessageSquareText,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -23,6 +24,8 @@ import { SlaBadge } from "@/components/ui/sla";
 import { PriorityInline, StatusBadge } from "@/components/tickets/status-badges";
 import { NOW } from "@/lib/format";
 import { requireStaffPage } from "@/lib/data/dal/session";
+import { getAiUsageToday } from "@/lib/data/dal/ai";
+import { isAiConfigured } from "@/lib/ai/gemini";
 
 export const metadata: Metadata = {
   title: "Dashboard · Handly admin",
@@ -40,13 +43,15 @@ const kindIcon = {
 
 export default async function AdminDashboardPage() {
   await requireStaffPage();
-  const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, sortedActivityLog] =
+  const aiEnabled = isAiConfigured();
+  const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, sortedActivityLog, aiUsage] =
     await Promise.all([
       getAdminStats(),
       getQueueCounts(),
       listUnansweredTickets(),
       listAnsweredTickets(),
       listActivity("1"),
+      aiEnabled ? getAiUsageToday() : null,
     ]);
 
   const maxCreated = Math.max(
@@ -98,6 +103,15 @@ export default async function AdminDashboardPage() {
           { label: "Dashboard" },
         ]}
       />
+
+      {aiUsage && (
+        // The model key is shared by every workspace, so each has a daily allowance.
+        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden />
+          AI today: {aiUsage.calls} of {aiUsage.limit} calls ({aiUsage.triageCalls} triage,{" "}
+          {aiUsage.draftCalls} drafts). Resets at midnight UTC.
+        </p>
+      )}
 
       {/* Stat cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

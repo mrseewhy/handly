@@ -4,11 +4,13 @@ import { revalidateTenantPath } from "@/lib/data/revalidate";
 import { requireStaff } from "@/lib/data/dal/session";
 import { rateLimit } from "@/lib/rate-limit";
 import {
+  AI_LIMIT_REACHED,
   decideSuggestion,
   findSimilarResolved,
   getPublicThread,
   getSuggestion,
   getTicketForAi,
+  reserveAiCall,
   saveSuggestion,
 } from "@/lib/data/dal/ai";
 import { runDraft } from "@/lib/ai/pipeline";
@@ -26,7 +28,7 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
   try {
     actor = await requireStaff();
   } catch {
-    return { ok: false, error: "Only admins can run triage." };
+    return { ok: false, error: "Only staff can run triage." };
   }
   if (!isAiConfigured()) {
     return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
@@ -49,7 +51,7 @@ export async function applyTriage(suggestionId: string): Promise<ActionResult> {
   try {
     actor = await requireStaff();
   } catch {
-    return { ok: false, error: "Only admins can apply triage." };
+    return { ok: false, error: "Only staff can apply triage." };
   }
 
   const row = await getSuggestion(actor.organizationId, suggestionId);
@@ -75,7 +77,7 @@ export async function dismissTriage(suggestionId: string): Promise<ActionResult>
   try {
     actor = await requireStaff();
   } catch {
-    return { ok: false, error: "Only admins can dismiss triage." };
+    return { ok: false, error: "Only staff can dismiss triage." };
   }
   const row = await getSuggestion(actor.organizationId, suggestionId);
   if (!row) return { ok: false, error: "That suggestion is no longer available." };
@@ -96,7 +98,7 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
   try {
     actor = await requireStaff();
   } catch {
-    return { ok: false, error: "Only admins can draft replies." };
+    return { ok: false, error: "Only staff can draft replies." };
   }
   if (!isAiConfigured()) {
     return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
@@ -106,6 +108,11 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
 
   const ticket = await getTicketForAi(actor.organizationId, ticketId);
   if (!ticket) return { ok: false, error: "That ticket no longer exists." };
+
+  // Each model call takes a slot of the workspace's daily allowance.
+  if (!(await reserveAiCall(actor.organizationId, "draft"))) {
+    return { ok: false, error: AI_LIMIT_REACHED };
+  }
 
   const [thread, similar] = await Promise.all([
     getPublicThread(actor.organizationId, ticketId),

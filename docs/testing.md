@@ -21,6 +21,7 @@ Pure logic, no database, no session.
 | `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
+| `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/roles.test.ts` | Unknown roles fall back to customer; staff and people-manager permissions; landing pages; labels |
 | `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
@@ -43,6 +44,9 @@ It creates two throwaway workspaces of its own, so it does not depend on the see
 adapter: one email signing up in two workspaces, passwords and sessions that do
 not cross over, reset links and tokens that stay in their workspace, and the
 handoff endpoint (signs in once, refuses expired tokens and other workspaces' users).
+`tests/integration/ai-isolation.test.ts` runs the real similar-ticket search for
+reply drafts across two workspaces with colliding ticket ids; `ai-usage.test.ts`
+checks the per-workspace daily allowance.
 
 Protects: ticket numbers starting at HND-1 per workspace and never repeating;
 composite foreign keys refusing cross-workspace assignees, creators, replies,

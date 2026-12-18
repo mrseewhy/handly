@@ -26,9 +26,8 @@ No code has been written for this yet. Each section ends with what changes in th
 - One codebase, one deployment and one database serve every tenant.
 - Isolation rests on a small number of choke points that tests can cover, not on every query remembering a filter.
 
-**Not in this phase** (see §14)
+**Not in this phase** (see §15)
 
-- Custom domains (`support.acme.com`)
 - Billing and plans
 - Per-organisation branding beyond the name
 - Moving an organisation to a new subdomain
@@ -39,8 +38,11 @@ No code has been written for this yet. Each section ends with what changes in th
 handly.com                  root: marketing, organisation sign-up, super-admin console
 www.handly.com              redirects to handly.com
 acme.handly.com             tenant "acme": the helpdesk (customer + staff areas)
+receipts.acme.com           optional custom domain for "acme", same workspace (§14)
 <reserved>.handly.com       404 (see reserved list)
 ```
+
+Every workspace always has its `<slug>.handly.com` address. A custom domain is an optional second address for the same workspace, added later from settings (§14, step 8).
 
 `ROOT_DOMAIN` is a new environment variable: `handly.com` in production and `localhost:3000` in development. Local tenants are `acme.localhost:3000`. Browsers resolve `*.localhost` to 127.0.0.1 without editing `/etc/hosts`.
 
@@ -258,11 +260,11 @@ Today every DAL function resolves the actor through `requireActor()` and the que
 ### 9.2 Triage, storage and cost
 
 - `ai_suggestions` carries `organization_id`. `triage-job.ts` receives it from `createTicket` and writes it.
-- Gemini uses one platform API key. Per-organisation daily limits on AI calls are recorded from day one (a count per organisation per day) so one tenant can't exhaust the shared quota. Enforcement can follow.
+- Gemini uses one platform API key. *As built:* every model call takes a slot of the workspace's daily allowance (`ai_usage`, `AI_DAILY_LIMIT`, default 200), counted and checked in one atomic statement, so one tenant can't exhaust the shared quota. Staff see today's usage on their dashboard.
 
 ### 9.3 Tests
 
-- An integration test seeds two organisations with near-identical resolved tickets, then asserts that a draft request in one only ever retrieves tickets from that organisation.
+- An integration test seeds two organisations with near-identical resolved tickets, then asserts that a draft request in one only ever retrieves tickets from that organisation. *As built:* `tests/integration/ai-isolation.test.ts`, with a positive control (the other workspace does find its own answer) and colliding ticket ids; it fails if the workspace filter is removed. `tests/integration/ai-usage.test.ts` covers the allowance.
 - The offline evaluation (`evaluation/`) tests the model and prompts, not retrieval, so it doesn't change. The cross-tenant guarantee is tested where retrieval happens, in the database tests.
 
 ## 10. Super-admin console
@@ -304,22 +306,54 @@ Each step leaves the app working and tested.
 3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Replace the admin plugin with our own suspension check and drop its columns. Integration tests for per-tenant identity, including one email in two workspaces. *Done.* `/api/auth` returns 404 outside an active workspace. The e2e suite uses an empty `umbrella` workspace from its global setup, until step 4 seeds `globex`.
 4. **DAL and actions:** tenant filter on every read, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Seed `globex` with its own data. Cross-tenant sweep test. *Done.* Roles live in `lib/roles.ts`; guards are `requireStaff` and `requirePeopleManager`. The AI similar-ticket search is scoped here too (it is a read), leaving step 6 the AI isolation test and usage counts. Contact messages left the workspace admin area, because they are the platform's, not a workspace's: they return in step 7. The Admins page became Team (switch admin/agent, remove), and "Make admin" on Users became "Make agent". The owner cannot delete their own account until ownership can be transferred.
 5. **Organisation sign-up and staff:** root registration form, handoff into the tenant, staff invites, ownership transfer. *Done.* Invitations have no email provider yet: the link is shown once to the inviter (only its hash is stored) and written to the server log. Someone new sets a name and password and is signed in through the handoff; someone with an account in the workspace signs in as that account to accept (the email must match). The owner can transfer ownership to an admin, after which the old owner is an admin.
-6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test.
+6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test. *Done.* The search moved to `lib/ai/similar-tickets.ts` (it takes the database, so the test runs the real query). Usage is not just counted but capped per workspace per day.
 7. **Super-admin console:** create-admin script, organisations list and detail, suspend/restore/delete, contact messages, audit log.
-8. **Launch prerequisites:** email provider (invites, resets, email verification for customer sign-up), wildcard DNS and TLS, Turnstile on organisation registration, Postgres 15+ confirmed.
+8. **Custom domains** (§14): `domains` table, add and verify a domain from workspace settings, proxy and auth recognise it, per-domain TLS, the subdomain redirects to the verified domain.
+9. **Launch prerequisites:** email provider (invites, resets, email verification for customer sign-up), wildcard DNS and TLS, Turnstile on organisation registration, Postgres 15+ confirmed, TLS issuance for custom domains on the chosen host.
 
-## 14. Later
+## 14. Custom domains
 
-- **Custom domains** (`support.acme.com`): a `domains` table, host lookup by full domain, certificates per domain.
+A company that owns a domain (`acme.com`) can serve its workspace at a hostname of its own, such as `receipts.acme.com`. It is optional: every workspace keeps `acme.handly.com`, and companies without a domain use that alone, with nothing missing.
+
+```
+acme.handly.com     ─┐
+                     ├──►  Acme's workspace: one set of tickets, people and settings
+receipts.acme.com   ─┘
+
+globex.handly.com   ──►  Globex's workspace (no custom domain)
+```
+
+The address only decides which workspace a request is for, so a custom domain never moves or copies data, and every isolation rule in this document applies to it unchanged.
+
+### 14.1 Flow
+
+1. An owner or admin enters `receipts.acme.com` in workspace settings.
+2. Handly shows the DNS record to create: `CNAME receipts.acme.com → custom.handly.com`. Only Acme can do this, at its DNS provider.
+3. Handly checks for the record (on demand and on a schedule) until it appears. The record is the proof that Acme controls the hostname, so nobody can claim someone else's domain.
+4. Handly obtains a TLS certificate for that hostname. A wildcard certificate cannot cover other people's domains, so each one needs its own, issued automatically (Vercel's domains API, Cloudflare for SaaS, or Caddy's on-demand TLS, depending on hosting: open question 3).
+5. Once verified and certified, the domain goes live and becomes the workspace's main address.
+
+### 14.2 Changes
+
+- **Data:** a `domains` table: `organization_id`, `hostname` (unique, lowercase), `status` (`pending`, `verified`, `active`, `failed`), `verified_at`, `last_checked_at`, `last_error`. One custom domain per workspace to start with.
+- **Routing:** `parseHost()` can no longer tell the workspace from the hostname alone. Hosts that are neither the root nor `*.handly.com` are looked up in `domains` (active only), with a short in-memory cache so the proxy does not query the database on every request. Unknown hosts stay 404.
+- **Auth:** each workspace's Better Auth instance allows its subdomain and its active custom domain. Cookies stay host-only, so a session on `receipts.acme.com` is separate from one on `acme.handly.com`; the redirect below means people only ever use one of them.
+- **One main address:** while a custom domain is active, `acme.handly.com` redirects to it (except the handoff and invitation paths during setup). Reset links, invitation links and handoffs are built for the main address.
+- **Fallback:** if the domain stops resolving or is removed, the redirect stops and the subdomain keeps working, so a workspace is never locked out by its DNS.
+- **Safety:** reserved hostnames (anything under `handly.com`) cannot be added as custom domains; a hostname belongs to at most one workspace; removing a domain or deleting a workspace frees it.
+- **Tests:** host lookup for active, pending and unknown domains; the subdomain redirect; sign-in, invitations and the isolation sweep on a custom domain; one domain never served for two workspaces.
+
+## 15. Later
+
 - **Billing and plans**, with per-plan limits on agents and AI calls.
 - **Branding:** logo, colour, ticket prefix.
 - **Row-level security** as a second net under the DAL: `SET LOCAL app.organization_id` per transaction and policies on every tenant table.
 - **Subdomain renames** with redirects from the old slug.
 - **Audited, time-limited support access** for platform staff.
 
-## 15. Open questions
+## 16. Open questions
 
 1. **Email provider:** which one (Resend, Postmark, SES)? It blocks launch, not development.
 2. **Customer email verification:** with open sign-up, should a customer verify their email before they can open tickets? Recommended: yes, once a provider exists.
-3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up.
+3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up, and how certificates for custom domains (§14) are issued.
 4. **Organisation sign-up abuse:** is Turnstile plus rate limiting enough, or should new organisations need approval in the super-admin console before going live?

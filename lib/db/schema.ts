@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -516,6 +517,26 @@ export const aiSuggestions = pgTable(
 );
 
 export type AiSuggestionRow = typeof aiSuggestions.$inferSelect;
+
+/**
+ * AI calls per workspace per day (UTC). Every workspace shares one model API
+ * key, so usage is counted, and capped, per workspace: one busy workspace must
+ * not exhaust the quota for everyone (docs/multi-tenancy.md §9.2). Written
+ * only through lib/ai/usage.ts, which counts and checks the limit in one
+ * statement.
+ */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    organizationId: organizationId(),
+    day: date("day", { mode: "string" }).notNull(),
+    calls: integer("calls").notNull().default(0),
+    triageCalls: integer("triage_calls").notNull().default(0),
+    draftCalls: integer("draft_calls").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "ai_usage_pkey", columns: [t.organizationId, t.day] })],
+);
 
 /* ------------------------------------------------------------------ */
 /* Staff invitations (used from step 5)                                */

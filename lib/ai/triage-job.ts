@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getTicketForAi, saveSuggestion } from "@/lib/data/dal/ai";
+import { AI_LIMIT_REACHED, getTicketForAi, reserveAiCall, saveSuggestion } from "@/lib/data/dal/ai";
 import { AiOutputError, runTriage } from "@/lib/ai/pipeline";
 import { AiUnavailableError, geminiGenerate, isAiConfigured } from "@/lib/ai/gemini";
 
@@ -29,6 +29,14 @@ export async function triageTicket({
   if (!isAiConfigured()) return;
   const ticket = await getTicketForAi(organizationId, ticketId);
   if (!ticket) return;
+
+  // The model key is shared by every workspace: each call takes a slot of
+  // this workspace's daily allowance. Recorded as a failed suggestion so the
+  // triage card says why there is none.
+  if (!(await reserveAiCall(organizationId, "triage"))) {
+    await saveSuggestion({ organizationId, ticketId, kind: "triage", error: AI_LIMIT_REACHED });
+    return;
+  }
 
   try {
     const run = await runTriage(
