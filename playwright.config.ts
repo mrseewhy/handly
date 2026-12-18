@@ -58,6 +58,9 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       ROOT_DOMAIN: "localhost:3300",
+      // Custom-domain changes apply at once instead of after the routing
+      // cache's lifetime (lib/domains/lookup.ts).
+      DOMAIN_CACHE_TTL_MS: "0",
       DATABASE_URL: e2eDatabaseUrl(),
       // Tests sign in many times from one IP; the limiter is correct but would
       // make the suite fail for the wrong reason. See lib/rate-limit.ts.

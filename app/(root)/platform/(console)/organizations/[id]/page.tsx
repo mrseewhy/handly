@@ -25,6 +25,12 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
         {new URL(address).host}
       </a>,
     ],
+    [
+      "Custom domain",
+      org.customDomain
+        ? `${org.customDomain} (${org.customDomainStatus === "active" ? "active" : "waiting for DNS"})`
+        : "None",
+    ],
     ["Owner", org.ownerEmail ?? "—"],
     ["Created", formatDate(org.createdAt)],
     ["People", `${org.users} (${org.staff} staff)`],

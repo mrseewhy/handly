@@ -51,6 +51,13 @@ export default async function PlatformOrganizationsPage() {
                       </Link>
                       <span className="block font-mono text-[12px] text-muted-foreground">
                         {new URL(tenantOrigin(org.slug, rootDomain)).host}
+                        {org.customDomain && (
+                          <>
+                            {" · "}
+                            {org.customDomain}
+                            {org.customDomainStatus === "pending" && " (pending)"}
+                          </>
+                        )}
                       </span>
                     </td>
                     <td className="hidden px-4 py-3 text-[13px] text-muted-foreground md:table-cell">

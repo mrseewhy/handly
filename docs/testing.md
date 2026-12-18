@@ -24,6 +24,7 @@ Pure logic, no database, no session.
 | `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed |
+| `tests/domains.test.ts` | Custom domain validation (subdomains only, not under Handly's domain), CNAME verification with a fake resolver, the CNAME target and dev ports |
 | `tests/roles.test.ts` | Unknown roles fall back to customer; staff and people-manager permissions; landing pages; labels |
 | `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
@@ -46,6 +47,8 @@ adapter: one email signing up in two workspaces, passwords and sessions that do
 not cross over, reset links and tokens that stay in their workspace, and the
 handoff endpoint (signs in once, refuses expired tokens and other workspaces' users,
 is not served on the root domain), and platform staff kept apart from workspaces.
+`tests/integration/domains.test.ts` covers custom domain storage (one per
+workspace, one workspace per hostname, check transitions, removal).
 `tests/integration/ai-isolation.test.ts` runs the real similar-ticket search for
 reply drafts across two workspaces with colliding ticket ids; `ai-usage.test.ts`
 checks the per-workspace daily allowance.
@@ -75,6 +78,7 @@ e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or a
 e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
 e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
 e2e/platform.spec.ts     console access (anonymous, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages
+e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it
 ```
 
 Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);

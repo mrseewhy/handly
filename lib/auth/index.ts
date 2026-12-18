@@ -7,7 +7,9 @@ import { nextCookies } from "better-auth/next-js";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import { getRootDomain, parseHost, protocolFor } from "@/lib/tenant-host";
+import { getRootDomain, hostnameOf, parseHost, protocolFor } from "@/lib/tenant-host";
+import { activeDomainForSlug, slugForCustomHost } from "@/lib/domains/lookup";
+import { hostWithRootPort } from "@/lib/domains/rules";
 import { scopeAdapterToWorkspace, type WorkspaceScope } from "@/lib/auth/scoped-adapter";
 import { handoff } from "@/lib/auth/handoff-plugin";
 
@@ -50,20 +52,21 @@ function requireSecret(): string {
  * platform staff on the root domain (organizationId = null: accounts that
  * belong to no workspace). The scoped adapter keeps each to its own accounts.
  */
-const createAuth = (organizationId: WorkspaceScope) =>
+const createAuth = (organizationId: WorkspaceScope, hosts: string[]) =>
   betterAuth({
     appName: "Handly",
     secret: requireSecret(),
 
     /**
      * Built from the request's own host, so a reset link requested on
-     * acme.handly.com points back to acme.handly.com. Only the root domain
-     * and its direct subdomains are accepted; any other host makes Better
+     * acme.handly.com points back to acme.handly.com. Each instance accepts
+     * only its own hosts (the workspace's subdomain and active custom domain,
+     * or the root domain for platform staff); any other host makes Better
      * Auth throw instead of building links to it. Cookies stay host-only (no
      * crossSubDomainCookies), so a session never crosses workspaces.
      */
     baseURL: {
-      allowedHosts: [getRootDomain(), `*.${getRootDomain()}`],
+      allowedHosts: hosts,
       protocol: protocolFor(getRootDomain()),
     },
 
@@ -168,19 +171,34 @@ export type AuthSession = Auth["$Infer"]["Session"];
  * entry is dropped (Map keeps insertion order).
  */
 const MAX_INSTANCES = 500;
-const instances = new Map<string, Auth>();
+const instances = new Map<string, { auth: Auth; domain: string | null }>();
 
-export function getAuthFor(organizationId: string): Auth {
-  let instance = instances.get(organizationId);
-  if (!instance) {
-    instance = createAuth(organizationId);
-    instances.set(organizationId, instance);
-    if (instances.size > MAX_INSTANCES) {
-      const oldest = instances.keys().next().value;
-      if (oldest !== undefined) instances.delete(oldest);
-    }
+export interface WorkspaceRef {
+  id: string;
+  slug: string;
+}
+
+/**
+ * Better Auth for a workspace. Its allowed hosts are the workspace's
+ * subdomain and, when it has one, its active custom domain; the instance is
+ * rebuilt when the custom domain changes (looked up through the short-lived
+ * domain cache).
+ */
+export async function getAuthFor(workspace: WorkspaceRef): Promise<Auth> {
+  const root = getRootDomain();
+  const domain = await activeDomainForSlug(workspace.slug);
+  const cachedEntry = instances.get(workspace.id);
+  if (cachedEntry && cachedEntry.domain === domain) return cachedEntry.auth;
+
+  const hosts = [`${workspace.slug}.${root}`];
+  if (domain) hosts.push(hostWithRootPort(domain, root));
+  const auth = createAuth(workspace.id, hosts);
+  instances.set(workspace.id, { auth, domain });
+  if (instances.size > MAX_INSTANCES) {
+    const oldest = instances.keys().next().value;
+    if (oldest !== undefined) instances.delete(oldest);
   }
-  return instance;
+  return auth;
 }
 
 /** Cache key for the platform instance (no workspace). */
@@ -188,15 +206,15 @@ const PLATFORM_KEY = "\u0000platform";
 
 /** Better Auth for platform staff: root domain only, accounts with no workspace. */
 export function getPlatformAuth(): Auth {
-  let instance = instances.get(PLATFORM_KEY);
-  if (!instance) {
-    instance = createAuth(null);
-    instances.set(PLATFORM_KEY, instance);
+  let entry = instances.get(PLATFORM_KEY);
+  if (!entry) {
+    entry = { auth: createAuth(null, [getRootDomain()]), domain: null };
+    instances.set(PLATFORM_KEY, entry);
   }
-  return instance;
+  return entry.auth;
 }
 
-/** Drops a deleted workspace's cached instance. */
+/** Drops a workspace's cached instance (deleted workspace, changed domain). */
 export function forgetAuthFor(organizationId: string): void {
   instances.delete(organizationId);
 }
@@ -210,18 +228,24 @@ export function forgetAuthFor(organizationId: string): void {
 export async function authForHost(host: string | null): Promise<Auth | null> {
   const parsed = parseHost(host, getRootDomain());
   if (parsed.kind === "root") return getPlatformAuth();
-  if (parsed.kind !== "tenant") return null;
+  const slug =
+    parsed.kind === "tenant"
+      ? parsed.slug
+      : parsed.kind === "invalid" && host
+        ? await slugForCustomHost(hostnameOf(host))
+        : null;
+  if (!slug) return null;
 
   const [org] = await db
     .select({ id: schema.organizations.id })
     .from(schema.organizations)
     .where(
       and(
-        eq(schema.organizations.slug, parsed.slug),
+        eq(schema.organizations.slug, slug),
         eq(schema.organizations.status, "active"),
       ),
     )
     .limit(1);
 
-  return org ? getAuthFor(org.id) : null;
+  return org ? getAuthFor({ id: org.id, slug }) : null;
 }

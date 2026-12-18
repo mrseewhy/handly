@@ -72,6 +72,16 @@ test.describe("workspaces on subdomains", () => {
     expect(sessionCookie(await context.cookies(SUSPENDED_URL))).toBeUndefined();
   });
 
+  test("signing out lands on the workspace's own sign-in page", async ({ page }) => {
+    // A server-action redirect here once rendered the root domain's
+    // workspace finder under the workspace's address.
+    await signIn(page, "alex");
+    await page.getByRole("button", { name: /sign out/i }).click();
+    await expect(page).toHaveURL(`${TENANT_URL}/sign-in`, { timeout: 30_000 });
+    await expect(page.getByText("Sign in to Acme on Handly.")).toBeVisible();
+    await expect(page.getByLabel("Workspace")).toHaveCount(0);
+  });
+
   test("the workspace home sends people where they belong", async ({ page }) => {
     await page.goto(`${TENANT_URL}/`);
     await expect(page).toHaveURL(`${TENANT_URL}/sign-in`);

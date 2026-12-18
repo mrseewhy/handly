@@ -29,6 +29,10 @@ workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
 prints their sign-ins; `http://initech.localhost:3000` shows a suspended
 workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`).
 
+Owners and admins can add a custom domain (e.g. `support.acme.com`) under
+Custom domain in the staff area; locally, try `desk.acmecorp.localhost`, which
+browsers resolve to this machine.
+
 The super-admin console is at `http://localhost:3000/platform` (the seed creates
 `platform@handly.app`). Create real platform staff with
 `npm run platform:create-admin -- --email you@example.com --name "Your Name"`.

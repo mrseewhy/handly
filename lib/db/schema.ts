@@ -539,6 +539,36 @@ export const aiUsage = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Custom domains (docs/multi-tenancy.md §14)                          */
+/* ------------------------------------------------------------------ */
+
+export const domainStatusEnum = pgEnum("domain_status", ["pending", "active"]);
+
+/**
+ * An optional second address for a workspace, such as receipts.acme.com next
+ * to acme.handly.com. "pending" until its CNAME record is seen pointing at
+ * Handly; "active" once it is, and from then on it is the workspace's main
+ * address. One per workspace; a hostname belongs to at most one workspace.
+ */
+export const domains = pgTable(
+  "domains",
+  {
+    id: text("id").primaryKey(),
+    organizationId: organizationId().unique("domains_organization_unique"),
+    /** Lowercase, no port. */
+    hostname: text("hostname").notNull().unique("domains_hostname_unique"),
+    status: domainStatusEnum("status").notNull().default("pending"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    /** Why the last check failed, shown to the workspace. */
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export type DomainRow = typeof domains.$inferSelect;
+
+/* ------------------------------------------------------------------ */
 /* Staff invitations (used from step 5)                                */
 /* ------------------------------------------------------------------ */
 

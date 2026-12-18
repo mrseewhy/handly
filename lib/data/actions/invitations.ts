@@ -19,7 +19,7 @@ import {
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { PASSWORD_MIN_LENGTH } from "@/lib/registration";
 import { isStaff, normaliseRole, roleLabel } from "@/lib/roles";
-import { getRootDomain, tenantOrigin } from "@/lib/tenant-host";
+import { workspaceOrigin } from "@/lib/domains/address";
 import type { ActionResult } from "@/lib/data/actions/tickets";
 
 /**
@@ -95,7 +95,7 @@ export async function createInvitation(input: {
     });
   });
 
-  const link = `${tenantOrigin(tenant.slug, getRootDomain())}/invite/${token}`;
+  const link = `${await workspaceOrigin(tenant.slug)}/invite/${token}`;
   console.info(`[invite] ${check.email} to ${tenant.slug} as ${check.role}: ${link}`);
 
   await revalidateTenantPath("/admin/admins");
@@ -209,7 +209,9 @@ export async function acceptInvitationNewAccount(
     return { error: "This invitation can no longer be used." };
   }
 
-  return { error: null, redirectTo: handoffUrl(tenantOrigin(tenant.slug, getRootDomain()), handoff, "/admin") };
+  // The handoff runs on the host the person is on, so the new session's
+  // cookie belongs to the address they will keep using.
+  return { error: null, redirectTo: handoffUrl(await workspaceOrigin(tenant.slug), handoff, "/admin") };
 }
 
 /**

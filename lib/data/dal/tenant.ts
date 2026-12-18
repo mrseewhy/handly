@@ -7,7 +7,8 @@ import { cache } from "react";
 import { getAuthFor, type Auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { organizations, type OrganizationRow } from "@/lib/db/schema";
-import { getRootDomain, parseHost } from "@/lib/tenant-host";
+import { getRootDomain, hostnameOf, parseHost } from "@/lib/tenant-host";
+import { slugForCustomHost } from "@/lib/domains/lookup";
 
 /**
  * The organisation a request is for.
@@ -27,10 +28,17 @@ export class TenantSuspendedError extends Error {
   }
 }
 
-/** The tenant slug from the current request's host, or null on the root or an unknown host. */
+/**
+ * The tenant slug for the current request's host: a workspace subdomain, or
+ * an active custom domain (docs/multi-tenancy.md §14). Null on the root
+ * domain and unknown hosts.
+ */
 export async function getTenantSlug(): Promise<string | null> {
-  const parsed = parseHost((await headers()).get("host"), getRootDomain());
-  return parsed.kind === "tenant" ? parsed.slug : null;
+  const host = (await headers()).get("host");
+  const parsed = parseHost(host, getRootDomain());
+  if (parsed.kind === "tenant") return parsed.slug;
+  if (parsed.kind === "invalid" && host) return slugForCustomHost(hostnameOf(host));
+  return null;
 }
 
 /**
@@ -79,5 +87,5 @@ export async function requireTenant(): Promise<Tenant> {
 export async function getWorkspaceAuth(): Promise<Auth | null> {
   const tenant = await getTenant();
   if (!tenant || tenant.status !== "active") return null;
-  return getAuthFor(tenant.id);
+  return getAuthFor({ id: tenant.id, slug: tenant.slug });
 }

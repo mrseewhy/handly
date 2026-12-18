@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getActor } from "@/lib/data/dal/session";
 import { landingPathFor, normaliseRole } from "@/lib/roles";
@@ -105,10 +104,15 @@ export async function signUpAction(input: {
   return { ok: true };
 }
 
+/**
+ * Ends the session. Does not redirect: on a workspace host, a server-action
+ * redirect is rendered by Next inside the action's response, which skips
+ * proxy.ts's rewrite to /t/<slug>/… and would render the root domain's page
+ * for that path. The caller navigates instead (see the sidebar's sign-out).
+ */
 export async function signOutAction(): Promise<void> {
   const auth = await getWorkspaceAuth();
   if (auth) await auth.api.signOut({ headers: await headers() });
-  redirect("/sign-in");
 }
 
 /**

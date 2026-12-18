@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import { getRootDomain, tenantOrigin, validateSubdomain } from "@/lib/tenant-host";
+import { getRootDomain, validateSubdomain } from "@/lib/tenant-host";
+import { workspaceOrigin } from "@/lib/domains/address";
 
 export type FindWorkspaceState = { error: string | null; value: string };
 
@@ -41,5 +42,5 @@ export async function findWorkspaceAction(
     return { error: `There is no workspace at ${check.slug}.${getRootDomain()}.`, value: raw };
   }
 
-  redirect(`${tenantOrigin(org.slug, getRootDomain())}/sign-in`);
+  redirect(`${await workspaceOrigin(org.slug)}/sign-in`);
 }

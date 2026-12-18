@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BadgeCheck,
   Bell,
+  Globe,
   History,
   LifeBuoy,
   LogOut,
@@ -76,6 +77,7 @@ function useNavSections(
           ? [
               { href: "/admin/admins", label: "Team", icon: LifeBuoy },
               { href: "/admin/users", label: "Users", icon: Settings },
+              { href: "/admin/domain", label: "Custom domain", icon: Globe },
             ]
           : []),
         { href: "/admin/activity", label: "Activity log", icon: MessageSquareText },
@@ -160,6 +162,7 @@ function SidebarNav({
 }
 
 function UserCard({ person }: { person: SessionUser }) {
+  const router = useRouter();
   return (
     <div className="border-t border-border p-3">
       <div className="flex items-center gap-3 rounded-md px-1 py-1.5">
@@ -170,7 +173,17 @@ function UserCard({ person }: { person: SessionUser }) {
             {person.role === "customer" ? person.email : roleLabel(person.role)}
           </p>
         </div>
-        <form action={signOutAction}>
+        {/* Navigate in the browser after signing out: a browser request goes
+            through proxy.ts, so the workspace's sign-in page renders (a
+            server-action redirect would render the root's). refresh() drops
+            server data cached for the old session. */}
+        <form
+          action={async () => {
+            await signOutAction();
+            router.replace("/sign-in");
+            router.refresh();
+          }}
+        >
           <button
             type="submit"
             aria-label="Sign out"

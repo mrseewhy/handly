@@ -82,6 +82,8 @@ export interface OrganizationSummary {
   ownerEmail: string | null;
   users: number;
   tickets: number;
+  customDomain: string | null;
+  customDomainStatus: "pending" | "active" | null;
 }
 
 // Subqueries written out in full: Drizzle may print a selected column
@@ -98,6 +100,10 @@ const summaryColumns = {
     where u.organization_id = "organizations"."id")`,
   tickets: sql<number>`(select count(*)::int from tickets t
     where t.organization_id = "organizations"."id")`,
+  customDomain: sql<string | null>`(select d.hostname from domains d
+    where d.organization_id = "organizations"."id")`,
+  customDomainStatus: sql<"pending" | "active" | null>`(select d.status::text from domains d
+    where d.organization_id = "organizations"."id")`,
 };
 
 function toSummary(row: {
@@ -109,6 +115,8 @@ function toSummary(row: {
   ownerEmail: string | null;
   users: number;
   tickets: number;
+  customDomain: string | null;
+  customDomainStatus: "pending" | "active" | null;
 }): OrganizationSummary {
   return { ...row, createdAt: row.createdAt.toISOString() };
 }
