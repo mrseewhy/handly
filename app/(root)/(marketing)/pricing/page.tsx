@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
-import { marketingFaq, pricingPlans } from "@/lib/marketing-content";
-import { cn } from "@/lib/cn";
+import { PricingPlans } from "@/components/marketing/pricing-plans";
+import { marketingFaq } from "@/lib/marketing-content";
 
 export const metadata: Metadata = {
   title: "Pricing · Handly",
@@ -14,81 +12,16 @@ export default function PricingPage() {
     <>
       <section className="mx-auto max-w-6xl px-5 pb-12 pt-14 md:px-8 lg:pt-20">
         <h1 className="font-display max-w-3xl text-5xl text-foreground md:text-6xl">
-          Pay for the people who answer
+          Free while we set up payments
         </h1>
         <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
-          Seats are for owners, admins and agents. Customers and tickets are never counted.
+          Every workspace is on the Free plan, with every feature Handly has today. Paid plans
+          will charge per seat for the people who answer, never for customers or tickets.
         </p>
       </section>
 
       <section className="mx-auto max-w-6xl px-5 pb-20 md:px-8">
-        <div className="grid overflow-hidden rounded-lg ring-1 ring-border lg:grid-cols-3">
-          {pricingPlans.map((plan, i) => (
-            <div
-              key={plan.name}
-              className={cn(
-                "flex flex-col p-7",
-                plan.highlight ? "bg-primary text-primary-foreground" : "bg-surface",
-                i > 0 && "border-t border-border lg:border-l lg:border-t-0",
-              )}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-heading text-2xl">{plan.name}</h2>
-                {plan.badge && (
-                  <span className="rounded-sm bg-accent px-2 py-0.5 text-[13px] font-medium text-accent-foreground">
-                    {plan.badge}
-                  </span>
-                )}
-              </div>
-              <p
-                className={cn(
-                  "mt-2 text-[15px]",
-                  plan.highlight ? "text-primary-foreground/80" : "text-muted-foreground",
-                )}
-              >
-                {plan.description}
-              </p>
-              <p className="mt-7 flex items-baseline gap-2">
-                <span className="font-ticket text-5xl font-bold leading-none">{plan.price}</span>
-                {plan.period && (
-                  <span
-                    className={cn(
-                      "text-sm",
-                      plan.highlight ? "text-primary-foreground/80" : "text-muted-foreground",
-                    )}
-                  >
-                    {plan.period}
-                  </span>
-                )}
-              </p>
-              <ul className="mt-7 flex-1 space-y-3">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2.5 text-[15px] leading-snug">
-                    <Check
-                      className={cn(
-                        "mt-0.5 h-4 w-4 shrink-0",
-                        plan.highlight ? "text-accent" : "text-success",
-                      )}
-                      aria-hidden
-                    />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-              <ButtonLink
-                href={plan.cta === "Contact us" ? "/contact" : "/register"}
-                variant="secondary"
-                size="lg"
-                className={cn(
-                  "mt-9",
-                  plan.highlight && "border-transparent bg-primary-foreground text-primary hover:bg-primary-foreground/90",
-                )}
-              >
-                {plan.cta}
-              </ButtonLink>
-            </div>
-          ))}
-        </div>
+        <PricingPlans />
       </section>
 
       <section className="border-t border-border bg-surface">

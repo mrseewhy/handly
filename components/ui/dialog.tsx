@@ -9,9 +9,11 @@ interface DialogProps {
   children: ReactNode;
   /** Id used for aria-labelledby / aria-describedby wiring. */
   id?: string;
+  /** Id of the dialog's title, so screen readers announce it instead of "Dialog". */
+  labelledBy?: string;
 }
 
-export function Dialog({ open, onClose, children, id }: DialogProps) {
+export function Dialog({ open, onClose, children, id, labelledBy }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<Element | null>(null);
 
@@ -77,7 +79,8 @@ export function Dialog({ open, onClose, children, id }: DialogProps) {
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Dialog"
+      aria-label={labelledBy ? undefined : "Dialog"}
+      aria-labelledby={labelledBy}
     >
       <div
         className="absolute inset-0 bg-black/50"

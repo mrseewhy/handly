@@ -75,6 +75,11 @@ export const workspaceSpec = [
 
 export const marketingFaq = [
   {
+    question: "Do we have to pay?",
+    answer:
+      "Not yet. Payments aren't set up, so every workspace is on the Free plan with every feature Handly has today.",
+  },
+  {
     question: "What does my team get when we sign up?",
     answer:
       "A workspace at its own subdomain, with you as the owner. Invite your team, share the address with customers, and tickets start arriving.",
@@ -97,7 +102,7 @@ export const marketingFaq = [
   {
     question: "Who counts as a seat?",
     answer:
-      "Owners, admins and agents: the people who reply to tickets. Customers who open tickets are always free.",
+      "Once paid plans open: owners, admins and agents, the people who reply to tickets. Customers who open tickets are always free.",
   },
   {
     question: "Can I move ownership to someone else?",
@@ -106,14 +111,54 @@ export const marketingFaq = [
   },
 ];
 
-export const pricingPlans = [
+export type Currency = "USD" | "NGN";
+
+export const currencies: Array<{ code: Currency; label: string }> = [
+  { code: "USD", label: "US dollar" },
+  { code: "NGN", label: "Naira" },
+];
+
+/**
+ * There is no payment gateway yet, so every workspace is on Free and has
+ * everything Handly does today. Paid plans are shown so people can see
+ * what's coming, but choosing one only explains that Free is available.
+ * When payments ship, flip `available` and wire the CTA to checkout.
+ *
+ * Naira prices are set here, not converted at runtime, so they stay round.
+ */
+export const pricingPlans: Array<{
+  name: string;
+  price: Record<Currency, string>;
+  period: string;
+  description: string;
+  cta: string;
+  available: boolean;
+  features: string[];
+}> = [
+  {
+    name: "Free",
+    price: { USD: "$0", NGN: "₦0" },
+    period: "for your whole team",
+    description: "Everything Handly does today, while payments are being set up.",
+    cta: "Create a free workspace",
+    available: true,
+    features: [
+      "Your own subdomain and custom domain",
+      "Unlimited customers and tickets",
+      "SLA timers, priorities and categories",
+      "Internal notes and attachments",
+      "Owner, admin and agent roles",
+      "AI triage and reply drafts, within a daily allowance",
+      "Activity log and notifications",
+    ],
+  },
   {
     name: "Starter",
-    price: "$9",
+    price: { USD: "$9", NGN: "₦15,000" },
     period: "per seat, monthly",
     description: "A shared help desk for a small team.",
-    cta: "Create a workspace",
-    highlight: false,
+    cta: "Choose Starter",
+    available: false,
     features: [
       "Your own subdomain",
       "Unlimited customers and tickets",
@@ -125,12 +170,11 @@ export const pricingPlans = [
   },
   {
     name: "Team",
-    price: "$24",
+    price: { USD: "$24", NGN: "₦38,000" },
     period: "per seat, monthly",
     description: "For teams that want AI help and their own domain.",
-    cta: "Create a workspace",
-    highlight: true,
-    badge: "Includes AI",
+    cta: "Choose Team",
+    available: false,
     features: [
       "Everything in Starter",
       "AI triage on every new ticket",
@@ -141,14 +185,11 @@ export const pricingPlans = [
   },
   {
     name: "Custom",
-    price: "Let's talk",
+    price: { USD: "Let's talk", NGN: "Let's talk" },
     period: "",
     description: "For larger teams with a higher ticket volume.",
-    cta: "Contact us",
-    highlight: false,
-    features: [
-      "Everything in Team",
-      "A higher daily AI allowance",
-    ],
+    cta: "Ask about Custom",
+    available: false,
+    features: ["Everything in Team", "A higher daily AI allowance"],
   },
 ];
