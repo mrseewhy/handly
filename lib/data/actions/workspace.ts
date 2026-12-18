@@ -29,7 +29,7 @@ export async function findWorkspaceAction(
   const check = validateSubdomain(value);
   if (!check.ok) return { error: "Enter your workspace's subdomain, for example acme.", value: raw };
 
-  const limit = rateLimit(await clientKey("find-workspace"), { limit: 30, windowMs: 5 * 60_000 });
+  const limit = await rateLimit(await clientKey("find-workspace"), { limit: 30, windowMs: 5 * 60_000 });
   if (!limit.ok) return { error: "Too many attempts. Wait a few minutes and try again.", value: raw };
 
   const [org] = await db

@@ -38,7 +38,7 @@ export async function signInAction(input: {
   }
 
   // Slow down credential stuffing: 10 attempts per IP per 5 minutes.
-  const limit = rateLimit(await clientKey("signin"), { limit: 10, windowMs: 5 * 60_000 });
+  const limit = await rateLimit(await clientKey("signin"), { limit: 10, windowMs: 5 * 60_000 });
   if (!limit.ok) {
     return { ok: false, error: "Too many sign-in attempts. Wait a few minutes and try again." };
   }
@@ -86,7 +86,7 @@ export async function signUpAction(input: {
   }
 
   // Sign-up is public: 5 accounts per IP per hour.
-  const limit = rateLimit(await clientKey("signup"), { limit: 5, windowMs: 60 * 60_000 });
+  const limit = await rateLimit(await clientKey("signup"), { limit: 5, windowMs: 60 * 60_000 });
   if (!limit.ok) {
     return { ok: false, error: "Too many sign-up attempts. Try again later." };
   }
@@ -142,7 +142,7 @@ export async function requestPasswordResetAction(input: {
   }
 
   // Prevent reset-link spam: 3 requests per IP per 15 minutes.
-  const limit = rateLimit(await clientKey("reset"), { limit: 3, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(await clientKey("reset"), { limit: 3, windowMs: 15 * 60_000 });
   if (!limit.ok) {
     return { ok: false, error: "Too many reset requests. Try again later." };
   }
@@ -205,7 +205,7 @@ export async function resendVerificationEmail(): Promise<AuthResult> {
   if (!actor || !auth) return { ok: false, error: "You must be signed in." };
   if (actor.emailVerified) return { ok: true };
 
-  const limit = rateLimit(`verify-email:${actor.organizationId}:${actor.id}`, { limit: 3, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(`verify-email:${actor.organizationId}:${actor.id}`, { limit: 3, windowMs: 15 * 60_000 });
   if (!limit.ok) {
     return { ok: false, error: `We just sent one. Try again in ${Math.ceil(limit.retryAfter / 60)} min.` };
   }

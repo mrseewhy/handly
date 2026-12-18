@@ -35,6 +35,9 @@ Emails (invitations, password resets, email confirmations) are not sent
 anywhere locally: read them at `http://localhost:3000/dev/mail`. Customers
 confirm their email before they can open tickets.
 
+Going live: follow [`docs/go-live.md`](docs/go-live.md) (domain, production
+database, environment variables, Turnstile, email, verification).
+
 Owners and admins can add a custom domain (e.g. `support.acme.com`) under
 Custom domain in the staff area; locally, try `desk.acmecorp.localhost`, which
 browsers resolve to this machine.

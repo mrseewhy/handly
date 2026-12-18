@@ -34,7 +34,7 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
     return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
   }
   // Per workspace and ticket: HND-12 exists in every workspace.
-  const limit = rateLimit(`ai-triage:${actor.organizationId}:${ticketId}`, { limit: 5, windowMs: 60_000 });
+  const limit = await rateLimit(`ai-triage:${actor.organizationId}:${ticketId}`, { limit: 5, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
 
   await triageTicket({ organizationId: actor.organizationId, ticketId });
@@ -103,7 +103,7 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
   if (!isAiConfigured()) {
     return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
   }
-  const limit = rateLimit(`ai-draft:${actor.id}`, { limit: 10, windowMs: 60_000 });
+  const limit = await rateLimit(`ai-draft:${actor.id}`, { limit: 10, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Too many drafts. Try again in ${limit.retryAfter}s.` };
 
   const ticket = await getTicketForAi(actor.organizationId, ticketId);
