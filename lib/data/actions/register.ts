@@ -8,6 +8,7 @@ import { organizations, platformAuditLog } from "@/lib/db/schema";
 import { createPasswordAccount, issueHandoffToken } from "@/lib/data/accounts";
 import { handoffUrl } from "@/lib/auth/handoff-token";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { BOT_CHECK_FAILED, passesBotCheck } from "@/lib/turnstile/server";
 import { validateRegistration, type RegistrationField } from "@/lib/registration";
 import { getRootDomain, parseHost, tenantOrigin, validateSubdomain } from "@/lib/tenant-host";
 
@@ -104,6 +105,12 @@ export async function registerOrganization(
   // Each sign-up creates a workspace: keep it to a handful per network per hour.
   const limit = rateLimit(await clientKey("register"), { limit: 5, windowMs: 60 * 60_000 });
   if (!limit.ok) return fail("Too many sign-ups from your network. Try again later.");
+
+  // Bots are stopped before anything is created. The widget puts its token in
+  // the form as cf-turnstile-response.
+  if (!(await passesBotCheck(formData.get("cf-turnstile-response"), "register"))) {
+    return fail(BOT_CHECK_FAILED);
+  }
 
   if (!(await isSlugFree(input.slug))) {
     return fail("Please fix the highlighted fields.", { subdomain: "That subdomain is taken." });

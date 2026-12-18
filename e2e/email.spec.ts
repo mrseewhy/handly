@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { gotoReady, ROOT_URL, signIn, stamp, TENANT_URL } from "./helpers";
+import { gotoReady, ROOT_URL, signIn, stamp, submitSignUpForm, TENANT_URL } from "./helpers";
 
 /**
  * Emails and email confirmation. The e2e server uses the local "outbox"
@@ -41,7 +41,7 @@ async function signUpCustomer(page: Page, email: string) {
   await page.locator("#signup-name").fill("Cora Confirm");
   await page.locator("#signup-email").fill(email);
   await page.locator("#signup-password").fill("cora-confirm-pass-1");
-  await page.getByRole("button", { name: /create account/i }).click();
+  await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
   await page.waitForURL(`${TENANT_URL}/dashboard`, { timeout: 30_000 });
 }
 

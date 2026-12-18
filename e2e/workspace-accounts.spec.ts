@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { gotoReady, signIn, signOut, stamp, TENANT_URL, USERS } from "./helpers";
+import { gotoReady, signIn, signOut, stamp, submitSignUpForm, TENANT_URL, USERS } from "./helpers";
 
 /**
  * Accounts belong to one workspace (step 3 of docs/multi-tenancy.md).
@@ -17,7 +17,7 @@ async function signUpAt(page: Page, origin: string, name: string, email: string,
   await page.locator("#signup-name").fill(name);
   await page.locator("#signup-email").fill(email);
   await page.locator("#signup-password").fill(password);
-  await page.getByRole("button", { name: /create account/i }).click();
+  await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-up"), { timeout: 30_000 });
 }
 

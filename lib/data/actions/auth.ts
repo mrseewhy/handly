@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { getActor } from "@/lib/data/dal/session";
 import { landingPathFor, normaliseRole } from "@/lib/roles";
+import { BOT_CHECK_FAILED, passesBotCheck } from "@/lib/turnstile/server";
 import { getWorkspaceAuth } from "@/lib/data/dal/tenant";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
@@ -66,6 +67,8 @@ export async function signUpAction(input: {
   name: string;
   email: string;
   password: string;
+  /** Cloudflare Turnstile token from the sign-up form's widget. */
+  turnstileToken: string;
 }): Promise<AuthResult> {
   // Accounts live in a workspace: no auth instance outside an active one.
   const auth = await getWorkspaceAuth();
@@ -86,6 +89,11 @@ export async function signUpAction(input: {
   const limit = rateLimit(await clientKey("signup"), { limit: 5, windowMs: 60 * 60_000 });
   if (!limit.ok) {
     return { ok: false, error: "Too many sign-up attempts. Try again later." };
+  }
+
+  // Bots are stopped before any account is created.
+  if (!(await passesBotCheck(input.turnstileToken, "signup"))) {
+    return { ok: false, error: BOT_CHECK_FAILED };
   }
 
   try {

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { GLOBEX_URL, gotoReady, registerOrganization, ROOT_URL, signIn, stamp, TENANT_URL, workspaceUrl } from "./helpers";
+import { GLOBEX_URL, gotoReady, registerOrganization, reloadReady, ROOT_URL, signIn, stamp, submitSignUpForm, TENANT_URL, workspaceUrl } from "./helpers";
 
 /**
  * Organisation sign-up, staff invitations and ownership transfer
@@ -52,7 +52,7 @@ test.describe("organisation sign-up", () => {
       await page.getByLabel("Your name").fill("Someone");
       await page.getByLabel("Work email").fill("someone@example.com");
       await page.getByLabel("Password").fill("someone-password-1");
-      await page.getByRole("button", { name: "Create workspace" }).click();
+      await submitSignUpForm(page.getByRole("button", { name: "Create workspace" }));
       await expect(page.getByText(message).first()).toBeVisible({ timeout: 30_000 });
       await expect(page).toHaveURL(`${ROOT_URL}/register`);
     }
@@ -75,7 +75,7 @@ test.describe("staff invitations", () => {
     expect(link).toMatch(/^http:\/\/acme\.localhost:3300\/invite\/[A-Za-z0-9_-]+$/);
 
     // The open invitation is listed and can be seen by the inviter.
-    await page.reload();
+    await reloadReady(page);
     await expect(page.getByText(email)).toBeVisible();
 
     const { context, page: invitee } = await acceptAsNewAccount(browser, link, "Ivy Invitee");
@@ -111,7 +111,7 @@ test.describe("staff invitations", () => {
     await customerPage.locator("#signup-name").fill("Una Upgrade");
     await customerPage.locator("#signup-email").fill(email);
     await customerPage.locator("#signup-password").fill("upgrade-password-1");
-    await customerPage.getByRole("button", { name: /create account/i }).click();
+    await submitSignUpForm(customerPage.getByRole("button", { name: /create account/i }));
     await customerPage.waitForURL(/\/dashboard/, { timeout: 30_000 });
 
     await signIn(page, "admin");
@@ -144,7 +144,7 @@ test.describe("ownership", () => {
 
     // The Role column (second cell), not the whole row: both names contain "Owner".
     const roleOf = (name: string) => page.locator("tr", { hasText: name }).locator("td").nth(1);
-    await page.reload();
+    await reloadReady(page);
     await expect(roleOf("Second Owner")).toHaveText("Owner");
     await expect(roleOf("First Owner")).toHaveText("Admin");
     await expect(page.locator("aside").first()).toContainText("Admin");

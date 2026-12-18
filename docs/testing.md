@@ -22,6 +22,7 @@ Pure logic, no database, no session.
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
 | `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
+| `tests/turnstile.test.ts` | Turnstile verification against a fake siteverify: token checks, wrong action or host refused, fails closed, test keys outside production only, config fallbacks |
 | `tests/email.test.ts` | Invitation, reset and confirmation emails (content, links, HTML escaping); which sender is used |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed |
@@ -79,6 +80,7 @@ e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or a
 e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
 e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
 e2e/platform.spec.ts     console access (anonymous, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages
+e2e/bot-protection.spec.ts  both sign-up forms carry a Turnstile token before they can be submitted (test keys)
 e2e/email.spec.ts        customers confirm their email before opening tickets; resend; emailed invitations; emailed password resets
 e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it
 ```

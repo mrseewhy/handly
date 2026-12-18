@@ -10,9 +10,10 @@ import { Input, Label, FieldHint, FieldError } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { rules, useFormFields } from "@/lib/use-form-fields";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signUpAction } from "@/lib/data/actions/auth";
+import { TurnstileWidget, type TurnstileHandle } from "@/components/auth/turnstile-widget";
 
 const formRules = {
   name: rules.minLength(2, "Enter your full name."),
@@ -24,9 +25,12 @@ const perks = ["Track every request in one place", "Get notified when the team r
 
 export function SignUpForm({
   workspace,
+  turnstileSiteKey,
 }: {
   /** The organisation's name, from the subdomain this form is served on. */
   workspace: string;
+  /** Null when production has no Turnstile keys: sign-up is then unavailable. */
+  turnstileSiteKey: string | null;
 }) {
   const { toast } = useToast();
   const { values, errors, setValue, touchAll, isValid } = useFormFields({
@@ -37,6 +41,8 @@ export function SignUpForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const [botToken, setBotToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,11 +51,18 @@ export function SignUpForm({
     setFormError(null);
 
     startTransition(async () => {
-      const result = await signUpAction({
-        name: values.name ?? "",
-        email: values.email ?? "",
-        password: values.password ?? "",
-      });
+      let result;
+      try {
+        result = await signUpAction({
+          name: values.name ?? "",
+          email: values.email ?? "",
+          password: values.password ?? "",
+          turnstileToken: botToken,
+        });
+      } finally {
+        // Turnstile tokens are single-use: get a fresh one for any retry.
+        turnstile.current?.reset();
+      }
 
       if (!result.ok) {
         setFormError(result.error);
@@ -182,7 +195,15 @@ export function SignUpForm({
                   </p>
                 )}
 
-                <Button type="submit" className="w-full" disabled={pending}>
+                {turnstileSiteKey ? (
+                  <TurnstileWidget ref={turnstile} siteKey={turnstileSiteKey} action="signup" onToken={setBotToken} />
+                ) : (
+                  <p role="alert" className="text-[13px] text-danger">
+                    Sign-up is temporarily unavailable. Please try again later.
+                  </p>
+                )}
+
+                <Button type="submit" className="w-full" disabled={pending || !botToken}>
                   {pending ? "Creating account…" : "Create account"}
                 </Button>
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, gotoReady, ROOT_URL, signIn, signOut, stamp } from "./helpers";
+import { createTicket, gotoReady, reloadReady, ROOT_URL, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
 
 /**
  * Notifications, contact messages and profile settings — the surfaces added
@@ -109,7 +109,7 @@ test.describe("profile & settings", () => {
     await page.locator("#signup-name").fill("Original Name");
     await page.locator("#signup-email").fill(email);
     await page.locator("#signup-password").fill("original-password-123");
-    await page.getByRole("button", { name: /create account/i }).click();
+    await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
     await page.waitForURL((url) => !url.pathname.startsWith("/sign-up"), { timeout: 20_000 });
 
     await gotoReady(page, "/dashboard/settings");
@@ -119,7 +119,7 @@ test.describe("profile & settings", () => {
     await page.getByRole("button", { name: /save/i }).first().click();
     await expect(page.getByText(/profile saved/i)).toBeVisible({ timeout: 20_000 });
 
-    await page.reload();
+    await reloadReady(page);
     await expect(page.locator("#settings-name, input[name='fullName']").first()).toHaveValue(name);
   });
 

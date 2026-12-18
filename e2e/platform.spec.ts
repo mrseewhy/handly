@@ -1,14 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  gotoReady,
-  platformSignIn,
-  registerOrganization,
-  ROOT_URL,
-  stamp,
-  TENANT_URL,
-  USERS,
-  workspaceUrl,
-} from "./helpers";
+import { gotoReady, platformSignIn, registerOrganization, reloadReady, ROOT_URL, stamp, submitSignUpForm, TENANT_URL, USERS, workspaceUrl } from "./helpers";
 
 /**
  * The super-admin console (step 7 of docs/multi-tenancy.md): root domain,
@@ -79,18 +70,18 @@ test.describe("organisation lifecycle", () => {
     await expect(ownerPage.getByRole("heading", { name: "This workspace is suspended" })).toBeVisible();
 
     // Restore: the workspace works again, and the owner signs in afresh.
-    await page.reload();
+    await reloadReady(page);
     await page.getByRole("button", { name: "Restore" }).click();
     await expect(page.getByText("Organisation restored")).toBeVisible({ timeout: 30_000 });
     await ownerPage.goto(`${origin}/admin`);
     await expect(ownerPage).toHaveURL(/\/sign-in/);
 
     // Delete: only once suspended, and only with the subdomain typed.
-    await page.reload();
+    await reloadReady(page);
     await page.getByLabel("Reason").fill("E2E deletion check");
     await page.getByRole("button", { name: "Suspend" }).click();
     await expect(page.getByText("Organisation suspended")).toBeVisible({ timeout: 30_000 });
-    await page.reload();
+    await reloadReady(page);
     const remove = page.getByRole("button", { name: "Delete permanently" });
     await expect(remove).toBeDisabled();
     await page.getByLabel(/to confirm/).fill(slug);
@@ -109,7 +100,7 @@ test.describe("organisation lifecycle", () => {
     await page.getByLabel("Your name").fill("Squatter");
     await page.getByLabel("Work email").fill(`squatter-${slug}@example.com`);
     await page.getByLabel("Password").fill("squatter-password-1");
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    await submitSignUpForm(page.getByRole("button", { name: "Create workspace" }));
     await expect(page.getByText("That subdomain is taken.").first()).toBeVisible({ timeout: 30_000 });
 
     // …and every step is in the audit log.

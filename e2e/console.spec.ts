@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ROOT_URL } from "./helpers";
+import { gotoReady, ROOT_URL } from "./helpers";
 
 /**
  * Guards against console-level regressions that assertions on text would miss.
@@ -28,6 +28,7 @@ const PUBLIC_PATHS = [
   // Workspace (baseURL)
   "/sign-in",
   "/sign-up",
+  `${ROOT_URL}/register`,
   "/reset-password?token=x",
 ];
 
@@ -42,7 +43,10 @@ test.describe("no console errors", () => {
         if (isRealError(err.message)) errors.push(`pageerror: ${err.message}`);
       });
 
-      await page.goto(path, { waitUntil: "networkidle" });
+      // Not "networkidle": pages with the Turnstile widget keep a connection
+      // open. Wait for React, then give late scripts a moment to run.
+      await gotoReady(page, path);
+      await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
 
       // Nested anchors are invalid HTML and the usual source of hydration errors.
       const nested = await page.locator("a a").count();

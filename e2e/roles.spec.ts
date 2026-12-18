@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gotoReady, signIn, signOut, stamp } from "./helpers";
+import { gotoReady, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
 
 /**
  * Roles inside a workspace (lib/roles.ts, docs/multi-tenancy.md §6).
@@ -48,7 +48,7 @@ test.describe("roles", () => {
     await page.locator("#signup-name").fill(name);
     await page.locator("#signup-email").fill(email);
     await page.locator("#signup-password").fill("promote-me-password-1");
-    await page.getByRole("button", { name: /create account/i }).click();
+    await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
     await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
     await signOut(page);
 

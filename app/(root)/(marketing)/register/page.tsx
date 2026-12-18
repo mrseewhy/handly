@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { RegisterForm } from "@/components/auth/register-form";
 import { getRootDomain } from "@/lib/tenant-host";
+import { turnstileSiteKey } from "@/lib/turnstile/server";
 
 export const metadata: Metadata = {
   title: "Create your workspace · Handly",
@@ -22,7 +23,7 @@ export default async function RegisterPage() {
             Your team gets its own Handly at its own address.
           </p>
         </div>
-        <RegisterForm rootDomain={getRootDomain()} />
+        <RegisterForm rootDomain={getRootDomain()} turnstileSiteKey={turnstileSiteKey()} />
         <p className="mt-6 text-center text-sm text-muted-foreground">
           Already have a workspace?{" "}
           <Link href="/sign-in" className="font-medium text-primary hover:underline underline-offset-4">

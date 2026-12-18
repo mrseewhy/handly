@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Shared helpers for the E2E suite.
@@ -158,7 +158,7 @@ export async function registerOrganization(page: Page, ownerName = "Olu Owner"):
   await page.getByLabel("Your name").fill(ownerName);
   await page.getByLabel("Work email").fill(`owner-${slug}@example.com`);
   await page.getByLabel("Password").fill("owner-password-123");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitSignUpForm(page.getByRole("button", { name: "Create workspace" }));
   await page.waitForURL(`${workspaceUrl(slug)}/admin`, { timeout: 60_000 });
   return slug;
 }
@@ -169,4 +169,39 @@ export async function platformSignIn(page: Page, email = "platform@handly.app", 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+/**
+ * Clicks a sign-up form's submit button and makes sure the click registered.
+ *
+ * The button turns on when the Turnstile widget delivers its token. For a few
+ * milliseconds after that, while Turnstile's iframe finishes animating, the
+ * browser can swallow a click: no click event reaches the page. A person
+ * cannot click that fast; a test can. So this watches for the form's submit
+ * event and clicks again only if none arrived, whatever the outcome of the
+ * submission (success, or a refusal the test expects).
+ */
+export async function submitSignUpForm(button: Locator) {
+  const page = button.page();
+  await expect(button).toBeEnabled({ timeout: 30_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { __handlySubmitted?: boolean };
+    w.__handlySubmitted = false;
+    document.addEventListener("submit", () => (w.__handlySubmitted = true), { capture: true, once: true });
+  });
+  // Navigating away means the submission went through.
+  const submitted = () =>
+    page
+      .evaluate(() => (window as unknown as { __handlySubmitted?: boolean }).__handlySubmitted !== false)
+      .catch(() => true);
+  await expect(async () => {
+    if (!(await submitted())) await button.click({ timeout: 2_000 });
+    await expect.poll(submitted, { timeout: 1_000 }).toBe(true);
+  }).toPass({ timeout: 30_000 });
+}
+
+/** Reloads, then waits until React is running, before interacting again. */
+export async function reloadReady(page: Page) {
+  await page.reload();
+  await waitForHydration(page);
 }

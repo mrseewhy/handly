@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { TurnstileWidget, type TurnstileHandle } from "@/components/auth/turnstile-widget";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,8 +26,27 @@ type Availability =
  * Root-domain sign-up: creates an organisation, its owner account and the
  * subdomain, then lands the owner in their new workspace, signed in.
  */
-export function RegisterForm({ rootDomain }: { rootDomain: string }) {
-  const [state, formAction, pending] = useActionState(registerOrganization, initialState);
+export function RegisterForm({
+  rootDomain,
+  turnstileSiteKey,
+}: {
+  rootDomain: string;
+  /** Null when production has no Turnstile keys: sign-up is then unavailable. */
+  turnstileSiteKey: string | null;
+}) {
+  const turnstile = useRef<TurnstileHandle>(null);
+  const [botToken, setBotToken] = useState("");
+  const [state, formAction, pending] = useActionState(
+    async (previous: RegisterState, formData: FormData) => {
+      try {
+        return await registerOrganization(previous, formData);
+      } finally {
+        // Turnstile tokens are single-use: get a fresh one for any retry.
+        turnstile.current?.reset();
+      }
+    },
+    initialState,
+  );
   const [organizationName, setOrganizationName] = useState(state.values.organizationName ?? "");
   const [subdomain, setSubdomain] = useState(state.values.subdomain ?? "");
   // Suggest a subdomain from the name until the person types their own.
@@ -172,7 +192,15 @@ export function RegisterForm({ rootDomain }: { rootDomain: string }) {
             />
           </Field>
 
-          <Button type="submit" className="w-full" disabled={pending || Boolean(state.redirectTo)}>
+          {turnstileSiteKey ? (
+            <TurnstileWidget ref={turnstile} siteKey={turnstileSiteKey} action="register" onToken={setBotToken} />
+          ) : (
+            <p role="alert" className="text-[13px] text-danger">
+              Sign-up is temporarily unavailable. Please try again later.
+            </p>
+          )}
+
+          <Button type="submit" className="w-full" disabled={pending || !botToken || Boolean(state.redirectTo)}>
             {pending || state.redirectTo ? "Creating your workspace…" : "Create workspace"}
           </Button>
           <p className="text-center text-[13px] text-muted-foreground">
