@@ -123,7 +123,9 @@ curl -s -o /dev/null -w "%{http_code}\n" localhost:3000/t/acme/sign-in          
 
 ## What is still not covered
 
-- **No CI wiring.** These commands are not attached to a pipeline yet.
+- **Real email, Turnstile and AI calls** are not exercised in CI: email goes to
+  the outbox, Turnstile uses Cloudflare's always-pass test keys, and AI is off
+  without `GEMINI_API_KEY`.
 - **No visual regression testing.** Layout changes are not pixel-checked.
 - **Real email delivery** is not tested: the e2e suite uses the local outbox
   sender and reads messages from `/api/dev/emails` (see below).
@@ -136,3 +138,20 @@ email confirmations, with working links. The e2e suite reads the same outbox
 through `GET /api/dev/emails?to=<address>` (`e2e/email.spec.ts`). Both are
 404 in production. Reset tokens are single-use and expire after one hour;
 confirmation links after 24 hours.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`,
+with no secrets:
+
+| Job | What it runs |
+| --- | --- |
+| Types, lint, unit tests, build | `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` with `DATABASE_URL` and `BETTER_AUTH_SECRET` empty |
+| Database integration tests | migrations on an empty Postgres 18, a check that the migrations match `lib/db/schema.ts`, then `npm run test:db` |
+| End-to-end tests | the full Playwright suite against a Postgres 18 service; on failure the report and traces are uploaded as the `playwright-report` artifact |
+
+The Postgres service has no TLS, so its URL carries `sslmode=disable`;
+`lib/db/sslFor()` honours that everywhere the app, scripts and tests connect.
+To reproduce CI locally, point `DATABASE_URL` at any plain Postgres with
+`?sslmode=disable` and run the same commands.
+

@@ -13,6 +13,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 
 import * as schema from "../../lib/db/schema.ts";
 import { addDomain, getDomainForOrganization, recordDomainCheck, removeDomain } from "../../lib/domains/store.ts";
+import { sslFor } from "../../lib/db/ssl.ts";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -23,7 +24,7 @@ if (!connectionString) {
     });
   });
 } else {
-  const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: false } });
+  const client = new pg.Client({ connectionString, ssl: sslFor(connectionString) });
   const db = drizzle(client, { schema });
   const run = randomUUID().slice(0, 8);
   const orgA = `test_dom_a_${run}`;

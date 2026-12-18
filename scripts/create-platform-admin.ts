@@ -17,6 +17,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+import { sslFor } from "../lib/db/ssl.ts";
 
 const PLATFORM_ADMIN_ROLE = "platform_admin";
 
@@ -40,7 +41,7 @@ if (fromEnv !== undefined && fromEnv.length < 12) fail("PLATFORM_ADMIN_PASSWORD 
 const password = fromEnv ?? randomBytes(18).toString("base64url");
 
 if (!process.env.DATABASE_URL) fail("DATABASE_URL is not set");
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: sslFor(process.env.DATABASE_URL) });
 
 await client.connect();
 try {

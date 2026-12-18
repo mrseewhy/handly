@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { sslFor } from "../../lib/db/ssl.ts";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -35,7 +36,7 @@ if (!connectionString) {
 } else {
   const client = new pg.Client({
     connectionString,
-    ssl: { rejectUnauthorized: false },
+    ssl: sslFor(connectionString),
   });
 
   const run = randomUUID().slice(0, 8);

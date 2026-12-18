@@ -27,6 +27,7 @@ import * as schema from "../../lib/db/schema.ts";
 import { scopeAdapterToWorkspace } from "../../lib/auth/scoped-adapter.ts";
 import { handoff } from "../../lib/auth/handoff-plugin.ts";
 import { handoffIdentifier, newHandoffToken } from "../../lib/auth/handoff-token.ts";
+import { sslFor } from "../../lib/db/ssl.ts";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -37,7 +38,7 @@ if (!connectionString) {
     });
   });
 } else {
-  const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: false } });
+  const client = new pg.Client({ connectionString, ssl: sslFor(connectionString) });
   const db = drizzle(client, { schema });
 
   const run = randomUUID().slice(0, 8);

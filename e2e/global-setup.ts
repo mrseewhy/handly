@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import pg from "pg";
 import "dotenv/config";
+import { sslFor } from "../lib/db/ssl.ts";
 
 /**
  * Prepares a throwaway database for the E2E run.
@@ -47,7 +48,7 @@ export default async function globalSetup() {
     const adminUrl = withDatabase(base!, "postgres");
     const admin = new pg.Client({
       connectionString: adminUrl,
-      ssl: adminUrl.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
+      ssl: sslFor(adminUrl),
     });
     await admin.connect();
     try {
@@ -75,7 +76,7 @@ export default async function globalSetup() {
   // docs/multi-tenancy.md, and these tests only exercise authentication.
   const db = new pg.Client({
     connectionString: E2E_DATABASE_URL,
-    ssl: E2E_DATABASE_URL.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
+    ssl: sslFor(E2E_DATABASE_URL),
   });
   await db.connect();
   try {

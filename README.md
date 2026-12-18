@@ -1,5 +1,7 @@
 # Handly
 
+[![CI](https://github.com/mrseewhy/handly/actions/workflows/ci.yml/badge.svg)](https://github.com/mrseewhy/handly/actions/workflows/ci.yml)
+
 A customer support desk. Customers open tickets and reply; admins work a queue
 with assignment, SLA tracking, internal notes, attachments, notifications, an
 audit log and a contact-form inbox. Optional AI (Gemini) suggests triage and

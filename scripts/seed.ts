@@ -11,6 +11,7 @@ import "dotenv/config";
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import { sslFor } from "../lib/db/ssl.ts";
 
 const DEMO_PASSWORD = "handly-demo-2026";
 
@@ -33,7 +34,7 @@ function slaDeadline(createdAt: Date, priority: string): Date {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslFor(process.env.DATABASE_URL),
 });
 
 /**

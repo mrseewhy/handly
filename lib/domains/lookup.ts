@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { sslFor } from "../db/ssl.ts";
 
 /**
  * Custom domain lookups for routing (docs/multi-tenancy.md §14.2).
@@ -20,7 +21,7 @@ function pool(): Pool {
     if (!connectionString) throw new Error("DATABASE_URL is not set.");
     global.__handlyPool = new Pool({
       connectionString,
-      ssl: connectionString.includes("sslmode=disable") ? false : { rejectUnauthorized: false },
+      ssl: sslFor(connectionString),
       max: 10,
     });
   }
