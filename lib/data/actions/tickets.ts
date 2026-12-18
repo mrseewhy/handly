@@ -402,7 +402,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
         and(
           eq(user.id, input.assigneeId),
           eq(user.role, "admin"),
-          sql`coalesce(${user.banned}, false) = false`,
+          sql`${user.suspendedAt} is null`,
         ),
       )
       .limit(1);
@@ -556,8 +556,8 @@ export async function setUserSuspended(
     await tx
       .update(user)
       .set({
-        banned: suspended,
-        banReason: suspended ? "Suspended by an administrator" : null,
+        suspendedAt: suspended ? new Date() : null,
+        suspendedReason: suspended ? "Suspended by an administrator" : null,
         updatedAt: new Date(),
       })
       .where(eq(user.id, userId));
@@ -731,14 +731,14 @@ export async function promoteToAdmin(userId: string): Promise<ActionResult> {
 
   const { user } = await import("@/lib/db/schema");
   const [target] = await db
-    .select({ id: user.id, name: user.name, role: user.role, banned: user.banned })
+    .select({ id: user.id, name: user.name, role: user.role, suspendedAt: user.suspendedAt })
     .from(user)
     .where(eq(user.id, userId))
     .limit(1);
 
   if (!target) return fail("That user no longer exists.");
   if (target.role === "admin") return fail("That user is already an admin.");
-  if (target.banned) return fail("Restore that account before making it an admin.");
+  if (target.suspendedAt) return fail("Restore that account before making it an admin.");
 
   await db.transaction(async (tx) => {
     await tx

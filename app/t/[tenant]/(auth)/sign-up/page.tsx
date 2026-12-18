@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { SignUpForm } from "@/components/auth/sign-up-form";
-import { requireTenant } from "@/lib/data/dal/tenant";
+import { redirectIfSignedIn } from "@/lib/data/dal/session";
+import { getTenant } from "@/lib/data/dal/tenant";
 
 export const metadata: Metadata = {
   title: "Create account · Handly",
 };
 
 export default async function SignUpPage() {
-  const tenant = await requireTenant();
-  return <SignUpForm workspace={tenant.name} />;
+  await redirectIfSignedIn();
+  // See the sign-in page: the layout has already checked the workspace.
+  const tenant = await getTenant();
+  return <SignUpForm workspace={tenant?.name ?? ""} />;
 }

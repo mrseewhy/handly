@@ -6,7 +6,7 @@ import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema";
 import { requireActor } from "@/lib/data/dal/session";
-import { auth } from "@/lib/auth";
+import { getWorkspaceAuth } from "@/lib/data/dal/tenant";
 import type { ActionResult } from "@/lib/data/actions/tickets";
 
 /**
@@ -71,6 +71,9 @@ export async function changePassword(input: {
     return { ok: false, error: "Choose a password different from your current one." };
   }
 
+  const auth = await getWorkspaceAuth();
+  if (!auth) return { ok: false, error: "This workspace is not available." };
+
   try {
     await auth.api.changePassword({
       body: {
@@ -128,23 +131,8 @@ export async function deleteOwnAccount(input: {
     };
   }
 
-  // Before migration 0005 the foreign key cascaded, so deleting the account
-  // would silently delete the customer's ticket history. Refuse rather than
-  // lose data if the database has not been migrated yet.
-  const ownsAny = await db
-    .select({ id: tickets.id })
-    .from(tickets)
-    .where(eq(tickets.creatorId, actor.id))
-    .limit(1);
-  if (ownsAny.length > 0 && !(await ticketsSurviveAccountDeletion())) {
-    console.error(
-      "[profile] refusing account deletion: run `npm run db:migrate` (migration 0005) first.",
-    );
-    return {
-      ok: false,
-      error: "We cannot delete accounts with ticket history right now. Contact support.",
-    };
-  }
+  const auth = await getWorkspaceAuth();
+  if (!auth) return { ok: false, error: "This workspace is not available." };
 
   try {
     await auth.api.deleteUser({
@@ -157,16 +145,10 @@ export async function deleteOwnAccount(input: {
 
   // Belt and braces: Better Auth removes sessions; clear our own user row's
   // dependent notifications if anything is left behind.
-  await db.delete(user).where(eq(user.id, actor.id)).catch(() => {});
+  await db
+    .delete(user)
+    .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, actor.id)))
+    .catch(() => {});
 
   return { ok: true, data: undefined };
-}
-
-/** True once migration 0005 has made tickets.creator_id nullable (ON DELETE SET NULL). */
-async function ticketsSurviveAccountDeletion(): Promise<boolean> {
-  const result = await db.execute<{ is_nullable: string }>(sql`
-    select is_nullable from information_schema.columns
-    where table_schema = 'public' and table_name = 'tickets' and column_name = 'creator_id'
-  `);
-  return result.rows[0]?.is_nullable === "YES";
 }

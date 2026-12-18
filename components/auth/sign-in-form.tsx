@@ -92,7 +92,10 @@ export function SignInForm({
 
           <Card>
             <CardContent className="p-6">
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {/* method="post": if this is submitted before React hydrates, the
+                  browser falls back to a native submit, which as GET would
+                  put the password in the URL, history and server logs. */}
+              <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="signin-email">Email</Label>
                   <Input

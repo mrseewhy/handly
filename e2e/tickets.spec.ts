@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, signIn, signOut, stamp } from "./helpers";
+import { createTicket, fillUntilEnabled, signIn, signOut, stamp } from "./helpers";
 
 /**
  * The core support journey: a customer raises a ticket, an admin answers it,
@@ -76,8 +76,9 @@ test.describe("ticket lifecycle", () => {
     await page.goto(`/admin/tickets/${id}`);
 
     const reply = `We have updated your billing period ${stamp()}.`;
-    await page.locator("#reply").fill(reply);
-    await page.getByRole("button", { name: /send reply/i }).click();
+    const send = page.getByRole("button", { name: /send reply/i });
+    await fillUntilEnabled(page, "#reply", reply, send);
+    await send.click();
     await expect(page.getByText(reply)).toBeVisible({ timeout: 20_000 });
 
     await signOut(page);
@@ -103,8 +104,9 @@ test.describe("ticket lifecycle", () => {
 
     // The internal-note control is a checkbox that switches the composer mode.
     await page.getByRole("checkbox", { name: /internal note/i }).check();
-    await page.locator("#reply").fill(secret);
-    await page.getByRole("button", { name: /add note/i }).click();
+    const addNote = page.getByRole("button", { name: /add note/i });
+    await fillUntilEnabled(page, "#reply", secret, addNote);
+    await addNote.click();
     await expect(page.getByText(secret)).toBeVisible({ timeout: 20_000 });
 
     await signOut(page);

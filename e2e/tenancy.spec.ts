@@ -79,5 +79,12 @@ test.describe("workspaces on subdomains", () => {
     await signIn(page, "alex");
     await page.goto(`${TENANT_URL}/`);
     await expect(page).toHaveURL(`${TENANT_URL}/dashboard`);
+
+    // Signed-in visitors are sent away from the auth pages, by the server
+    // checking the session (not the proxy checking for a cookie).
+    for (const path of ["/sign-in", "/sign-up", "/forgot-password"]) {
+      await page.goto(`${TENANT_URL}${path}`);
+      await expect(page).toHaveURL(`${TENANT_URL}/dashboard`);
+    }
   });
 });

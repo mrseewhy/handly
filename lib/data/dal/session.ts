@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 
 import { headers } from "next/headers";
 import { cache } from "react";
-import { auth } from "@/lib/auth";
-import { getTenant } from "@/lib/data/dal/tenant";
+import { getTenant, getWorkspaceAuth } from "@/lib/data/dal/tenant";
 
 /**
  * Session access for the DAL.
@@ -62,12 +61,17 @@ export const getActor = cache(async (): Promise<Actor | null> => {
   // Nobody is signed in outside an active workspace: on the root domain, on
   // an unknown subdomain, or on a suspended organisation's subdomain.
   const tenant = await getTenant();
-  if (!tenant || tenant.status !== "active") return null;
+  const auth = await getWorkspaceAuth();
+  if (!tenant || !auth) return null;
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return null;
 
   const { user } = session;
+  const extra = user as { organizationId?: string | null };
+  // The scoped adapter already refuses other workspaces' sessions; checked
+  // again here because this is the one place a request becomes an identity.
+  if (extra.organizationId !== tenant.id) return null;
   return {
     id: user.id,
     organizationId: tenant.id,
@@ -114,4 +118,14 @@ export async function requireAdminPage(): Promise<Actor> {
 export async function requireTicketReader(): Promise<{ actor: Actor; isAdmin: boolean }> {
   const actor = await requireActor();
   return { actor, isAdmin: actor.role === "admin" };
+}
+
+/**
+ * For the sign-in, sign-up and forgot-password pages: someone already signed
+ * in to this workspace goes to their own area instead. Checks the session
+ * itself rather than the cookie, so a stale cookie never causes a redirect.
+ */
+export async function redirectIfSignedIn(): Promise<void> {
+  const actor = await getActor();
+  if (actor) redirect(actor.role === "admin" ? "/admin" : "/dashboard");
 }

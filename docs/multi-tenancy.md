@@ -111,7 +111,7 @@ Better Auth looks users up by email (sign-in, sign-up's "already exists" check, 
 - Every `create` on `user` sets `organization_id`.
 - Sessions, accounts and verification rows reach users only through `user_id`. Each instance also checks that a session's user belongs to its organisation before returning the session, so a session token from one tenant is useless on another even if it were copied across.
 
-Instances are cached in memory by organisation id, with a size limit. `lib/auth.ts` exports `getAuthFor(tenant)` in place of today's single `auth` proxy. `app/api/auth/[...all]/route.ts` resolves the tenant from the host and dispatches to that tenant's instance.
+Instances are cached in memory by organisation id, with a size limit. `lib/auth/index.ts` exports `getAuthFor(organizationId)` in place of the old single `auth` proxy, and app code reaches it through `getWorkspaceAuth()` in the tenant DAL. The wrapper is `lib/auth/scoped-adapter.ts`. `app/api/auth/[...all]/route.ts` resolves the tenant from the host and dispatches to that tenant's instance.
 
 Alternatives considered:
 
@@ -149,7 +149,7 @@ The root host cannot set a cookie for the subdomain, which is why the handoff st
 
 ### 5.6 Remove the admin plugin
 
-Better Auth's `admin` plugin is not called anywhere in the app, but it exposes endpoints (`/api/auth/admin/*`) that only understand a global `role === "admin"`. It is removed, along with the `impersonated_by`, `banned`, `ban_reason` and `ban_expires` columns. Roles and suspensions are handled by our own DAL.
+Better Auth's `admin` plugin is not called anywhere in the app, but it exposes endpoints (`/api/auth/admin/*`) that only understand a global `role === "admin"`. It is removed, along with the `impersonated_by`, `banned`, `ban_reason` and `ban_expires` columns. Roles and suspensions are handled by our own DAL: `auth.user.suspended_at` / `suspended_reason`, a Better Auth `session.create` hook that refuses suspended accounts, and `setUserSuspended` deleting the account's sessions. Migration 0001 copies any existing bans across before 0002 drops the plugin's columns.
 
 **Changes:** `lib/auth.ts` rewritten (tenant-scoped instances, wrapped adapter, dynamic base URL), auth route handler, new handoff route, invite flow, `lib/data/actions/auth.ts` updated, admin plugin removed.
 
@@ -299,7 +299,7 @@ Each step leaves the app working and tested.
 
 1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests. *Done.* Also brought forward: the `organizations` table (needed to resolve a tenant), Better Auth's per-host base URL, tenant-aware `revalidatePath`, and the root workspace finder. Until step 5, the marketing "Get started" buttons go to `/contact`.
 2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), new seed. *Done.* Every insert sets `organization_id`, and sign-up stamps the new account with the workspace from the host. Adjusted: the admin plugin and its ban columns stay until step 3, because the plugin is what blocks suspended users from signing in. Only `acme` has data until step 4, because reads are not filtered by workspace yet.
-3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Replace the admin plugin with our own suspension check and drop its columns. Integration tests for per-tenant identity, including one email in two workspaces.
+3. **Auth:** tenant-scoped Better Auth instances with the wrapped adapter, host-only cookies, customer sign-up and sign-in per tenant, password reset per tenant. Replace the admin plugin with our own suspension check and drop its columns. Integration tests for per-tenant identity, including one email in two workspaces. *Done.* `/api/auth` returns 404 outside an active workspace. The e2e suite uses an empty `umbrella` workspace from its global setup, until step 4 seeds `globex`.
 4. **DAL and actions:** tenant filter on every read, roles (owner/admin/agent/customer), attachments route, rate-limit keys. Seed `globex` with its own data. Cross-tenant sweep test.
 5. **Organisation sign-up and staff:** root registration form, handoff into the tenant, staff invites, ownership transfer.
 6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test.

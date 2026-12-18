@@ -89,7 +89,7 @@ export function ForgotPasswordForm() {
                   </span>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
                   <div className="space-y-1.5">
                     <Label htmlFor="reset-email">Email</Label>
                     <Input

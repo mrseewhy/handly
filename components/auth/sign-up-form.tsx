@@ -95,7 +95,7 @@ export function SignUpForm({
 
           <Card>
             <CardContent className="p-6">
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-name">Full name</Label>
                   <Input

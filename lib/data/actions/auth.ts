@@ -2,9 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
 import { getActor } from "@/lib/data/dal/session";
-import { getTenant } from "@/lib/data/dal/tenant";
+import { getWorkspaceAuth } from "@/lib/data/dal/tenant";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export type AuthResult =
@@ -16,15 +15,6 @@ const WORKSPACE_UNAVAILABLE: AuthResult = {
   error: "This workspace is not available.",
 };
 
-/**
- * Accounts live in a workspace, so every auth action needs an active one.
- * Without this, an action posted to the root domain or a suspended
- * workspace's subdomain would still reach Better Auth.
- */
-async function inActiveWorkspace(): Promise<boolean> {
-  const tenant = await getTenant();
-  return tenant?.status === "active";
-}
 
 /** Where to land after signing in, by role. */
 export async function landingPathForCurrentUser(): Promise<string> {
@@ -37,7 +27,9 @@ export async function signInAction(input: {
   email: string;
   password: string;
 }): Promise<AuthResult> {
-  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
 
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!email || !input.password) {
@@ -71,7 +63,9 @@ export async function signUpAction(input: {
   email: string;
   password: string;
 }): Promise<AuthResult> {
-  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
 
   const name = input.name?.trim() ?? "";
   const email = input.email?.trim().toLowerCase() ?? "";
@@ -107,7 +101,8 @@ export async function signUpAction(input: {
 }
 
 export async function signOutAction(): Promise<void> {
-  await auth.api.signOut({ headers: await headers() });
+  const auth = await getWorkspaceAuth();
+  if (auth) await auth.api.signOut({ headers: await headers() });
   redirect("/sign-in");
 }
 
@@ -119,7 +114,9 @@ export async function signOutAction(): Promise<void> {
 export async function requestPasswordResetAction(input: {
   email: string;
 }): Promise<AuthResult> {
-  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
 
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -155,7 +152,9 @@ export async function resetPasswordAction(input: {
   token: string;
   password: string;
 }): Promise<AuthResult> {
-  if (!(await inActiveWorkspace())) return WORKSPACE_UNAVAILABLE;
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
 
   const token = input.token?.trim() ?? "";
   if (!token) return { ok: false, error: "This reset link is invalid." };

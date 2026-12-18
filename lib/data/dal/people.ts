@@ -93,7 +93,7 @@ interface PersonQueryRow {
   name: string;
   email: string;
   role: string | null;
-  banned: boolean | null;
+  suspendedAt: Date | null;
   createdAt: Date;
   lastSeenAt: Date | null;
   ticketCount: number;
@@ -113,7 +113,7 @@ function toPerson(row: PersonQueryRow): PersonView {
       .join("")
       .toUpperCase(),
     joinedAt: row.createdAt.toISOString(),
-    status: row.banned ? "suspended" : "active",
+    status: row.suspendedAt ? "suspended" : "active",
     ticketCount: row.ticketCount,
     lastSeenAt: row.lastSeenAt?.toISOString(),
   };
@@ -124,10 +124,16 @@ const personColumns = {
   name: user.name,
   email: user.email,
   role: user.role,
-  banned: user.banned,
+  suspendedAt: user.suspendedAt,
   createdAt: user.createdAt,
-  lastSeenAt: sql<Date | null>`(select max(s.created_at) from auth.session s where s.user_id = ${user.id})`,
-  ticketCount: sql<number>`(select count(*)::int from tickets t where t.creator_id = ${user.id})`,
+  // Qualified by hand: in a single-table select Drizzle prints ${user.id} as a
+  // bare "id", which inside these subqueries meant s.id / t.id, so every count
+  // was 0 and nobody had ever been seen.
+  // Raw SQL comes back as a string; map it to a Date like a real column.
+  lastSeenAt: sql<Date | null>`(select max(s.created_at) from auth.session s where s.user_id = "user"."id")`.mapWith(
+    (value: string | Date | null) => (value ? new Date(value) : null),
+  ),
+  ticketCount: sql<number>`(select count(*)::int from tickets t where t.organization_id = "user"."organization_id" and t.creator_id = "user"."id")`,
 };
 
 /** Customer accounts — admin only. */

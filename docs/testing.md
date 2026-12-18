@@ -20,6 +20,8 @@ Pure logic, no database, no session.
 | `tests/attachments.test.ts` | `validateAttachment` rejects empty, oversized, disallowed types, bad names; `validateAttachmentSet` enforces file count and combined size |
 | `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
+| `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
+| `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
 | `tests/ai-scoring.test.ts` | The evaluation scorer itself: tolerances, floors, whole-word name matching, promise detection |
 
@@ -35,6 +37,9 @@ Runs against the real `DATABASE_URL` inside a transaction that is **rolled back*
 so it is safe against the demo database. Skips cleanly if `DATABASE_URL` is unset.
 
 It creates two throwaway workspaces of its own, so it does not depend on the seed.
+`tests/integration/auth.test.ts` runs real Better Auth instances on the scoped
+adapter: one email signing up in two workspaces, passwords and sessions that do
+not cross over, and reset links and tokens that stay in their workspace.
 
 Protects: ticket numbers starting at HND-1 per workspace and never repeating;
 composite foreign keys refusing cross-workspace assignees, creators, replies,
@@ -56,6 +61,7 @@ e2e/attachments.spec.ts  upload, download, size limit, internal-note isolation
 e2e/account.spec.ts      notifications, contact inbox, profile, password, deletion
 e2e/console.spec.ts      no console errors, no nested anchors
 e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspace, host-only session
+e2e/workspace-accounts.spec.ts  one email in two workspaces, no cross-workspace sign-in, suspension ends sessions
 ```
 
 Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);

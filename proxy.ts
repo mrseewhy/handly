@@ -23,7 +23,6 @@ import { getRootDomain, parseHost, rootOrigin } from "@/lib/tenant-host";
 const TENANT_SEGMENT = "/t";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/admin"];
-const AUTH_PAGES = ["/sign-in", "/sign-up", "/forgot-password"];
 
 function startsWithSegment(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -66,13 +65,10 @@ export function proxy(request: NextRequest) {
         return NextResponse.redirect(url);
       }
 
-      // Signed-in users do not need the auth pages.
-      if (sessionCookie && AUTH_PAGES.includes(pathname)) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/dashboard";
-        url.search = "";
-        return NextResponse.redirect(url);
-      }
+      // Signed-in users are sent away from the auth pages by the pages
+      // themselves (redirectIfSignedIn), which check the session for real. A
+      // cookie alone is not enough: a deleted or expired session still leaves
+      // one behind, and redirecting on it looped /sign-in ↔ /dashboard.
 
       // `acme.handly.com/t/globex/x` becomes `/t/acme/t/globex/x`, which
       // matches no route: the tenant in the path always comes from the host.

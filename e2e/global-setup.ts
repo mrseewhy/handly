@@ -70,6 +70,23 @@ export default async function globalSetup() {
     env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
   });
 
+  // A second, empty workspace for the per-workspace account tests. Not in the
+  // demo seed yet: reads are not filtered by workspace until step 4 of
+  // docs/multi-tenancy.md, and these tests only exercise authentication.
+  const db = new pg.Client({
+    connectionString: E2E_DATABASE_URL,
+    ssl: E2E_DATABASE_URL.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
+  });
+  await db.connect();
+  try {
+    await db.query(
+      `INSERT INTO organizations (id, slug, name) VALUES ('org_umbrella', 'umbrella', 'Umbrella')
+       ON CONFLICT (id) DO NOTHING`,
+    );
+  } finally {
+    await db.end();
+  }
+
   // The webServer inherits this so the app under test uses the test database.
   process.env.DATABASE_URL = E2E_DATABASE_URL;
 }

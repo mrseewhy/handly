@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { getAuthFor, type Auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { organizations, type OrganizationRow } from "@/lib/db/schema";
 import { getRootDomain, parseHost } from "@/lib/tenant-host";
@@ -68,4 +69,15 @@ export async function requireTenant(): Promise<Tenant> {
   if (!tenant) notFound();
   if (tenant.status !== "active") throw new TenantSuspendedError();
   return tenant;
+}
+
+/**
+ * Better Auth for this request's workspace, or null outside an active one
+ * (root domain, unknown subdomain, suspended workspace). Every auth call in
+ * the app goes through this, so none can reach another workspace's accounts.
+ */
+export async function getWorkspaceAuth(): Promise<Auth | null> {
+  const tenant = await getTenant();
+  if (!tenant || tenant.status !== "active") return null;
+  return getAuthFor(tenant.id);
 }

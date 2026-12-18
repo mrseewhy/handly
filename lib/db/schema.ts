@@ -82,7 +82,7 @@ export type OrganizationRow = typeof organizations.$inferSelect;
 /**
  * Better Auth owns these tables. Column names/keys match what
  * `getAuthTables()` expects, so the drizzle adapter needs no overrides.
- * `role` and the ban fields are added by the admin plugin (removed in step 3).
+ * `role`, `organization_id` and the suspension fields are ours.
  */
 export const authSchema = pgSchema("auth");
 
@@ -105,9 +105,13 @@ export const user = authSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     role: text("role"),
-    banned: boolean("banned").default(false),
-    banReason: text("ban_reason"),
-    banExpires: timestamp("ban_expires", { withTimezone: true }),
+    /**
+     * Set when a workspace admin suspends the account. A suspended account
+     * cannot start a session (lib/auth databaseHooks), and suspending it
+     * deletes its sessions.
+     */
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+    suspendedReason: text("suspended_reason"),
   },
   (t) => [
     // The same person may hold separate accounts in two workspaces. NULLS NOT
@@ -128,8 +132,6 @@ export const session = authSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
-    // Required by the Better Auth admin plugin (user impersonation).
-    impersonatedBy: text("impersonated_by"),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

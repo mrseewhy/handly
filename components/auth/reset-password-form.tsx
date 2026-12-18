@@ -82,7 +82,7 @@ export function ResetPasswordForm({
   return (
     <Card>
       <CardContent className="space-y-4 p-6">
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <Label htmlFor="reset-password">New password</Label>
             <Input

@@ -21,7 +21,9 @@ export const USERS = {
 
 /** Signs in via the UI and waits until the destination renders. */
 export async function signIn(page: Page, who: keyof typeof USERS) {
-  await page.goto("/sign-in");
+  // Wait for the page to settle: typing before React hydrates is lost, and
+  // submitting then sends the form as a plain GET with the credentials in the URL.
+  await page.goto("/sign-in", { waitUntil: "networkidle" });
   // By id, not label: the "Show password" toggle also matches /Password/.
   await page.locator("#signin-email").fill(USERS[who].email);
   await page.locator("#signin-password").fill(USERS[who].password);
@@ -101,4 +103,20 @@ export function stamp(): string {
 
 export async function expectHeading(page: Page, name: string | RegExp) {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+
+/**
+ * Fills a React-controlled field and waits until `ready` is enabled,
+ * refilling if the first attempt landed before hydration and was ignored.
+ */
+export async function fillUntilEnabled(
+  page: Page,
+  field: string,
+  value: string,
+  ready: ReturnType<Page["getByRole"]>,
+) {
+  await expect(async () => {
+    await page.locator(field).fill(value);
+    await expect(ready).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 }
