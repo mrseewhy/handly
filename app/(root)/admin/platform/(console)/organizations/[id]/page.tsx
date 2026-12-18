@@ -6,6 +6,7 @@ import { OrganizationActions } from "@/components/platform/organization-actions"
 import { OrganizationStatusBadge } from "@/components/platform/status-badge";
 import { getOrganization } from "@/lib/data/dal/platform";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { PLATFORM_ORGANIZATIONS } from "@/lib/platform-paths";
 import { getRootDomain, tenantOrigin } from "@/lib/tenant-host";
 
 /**
@@ -40,7 +41,7 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
 
   return (
     <div className="space-y-6">
-      <PageHeader title={org.name} backHref="/platform" backLabel="Organisations" actions={<OrganizationStatusBadge status={org.status} />} />
+      <PageHeader title={org.name} backHref={PLATFORM_ORGANIZATIONS} backLabel="Organisations" actions={<OrganizationStatusBadge status={org.status} />} />
 
       {org.status === "suspended" && (
         <p role="status" className="rounded-md bg-danger-subtle px-4 py-3 text-sm text-danger">

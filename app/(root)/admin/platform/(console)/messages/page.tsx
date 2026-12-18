@@ -9,7 +9,7 @@ import { formatDateTime, formatRelativeTime } from "@/lib/format";
 const TOPIC_LABELS: Record<string, string> = {
   sales: "Sales and pricing",
   support: "Product support",
-  migration: "Migration help",
+  migration: "Moving to Handly",
   other: "Something else",
 };
 

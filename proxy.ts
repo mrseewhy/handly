@@ -2,6 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { getRootDomain, hostnameOf, parseHost, protocolFor, rootOrigin } from "@/lib/tenant-host";
 import { activeDomainForSlug, slugForCustomHost } from "@/lib/domains/lookup";
+import {
+  legacyPlatformRedirect,
+  PLATFORM_HOME,
+  PLATFORM_PUBLIC_PATHS,
+  PLATFORM_SIGN_IN,
+} from "@/lib/platform-paths";
 import { hostWithRootPort } from "@/lib/domains/rules";
 
 /**
@@ -9,7 +15,7 @@ import { hostWithRootPort } from "@/lib/domains/rules";
  * deprecated). See docs/multi-tenancy.md §4.1.
  *
  *   handly.com/...        served as is (marketing, sign-up, workspace finder,
- *                         super-admin console under /platform)
+ *                         platform console under /admin/platform)
  *   www.handly.com/...    redirected to handly.com
  *   acme.handly.com/x     rewritten to /t/acme/x; the browser URL is unchanged
  *                         (redirected to the custom domain while one is active)
@@ -92,17 +98,23 @@ export async function proxy(request: NextRequest) {
       // Tenant routes are only reachable through a tenant host.
       if (startsWithSegment(pathname, TENANT_SEGMENT)) return notFound();
 
-      // The super-admin console: anonymous visitors go to its sign-in page.
+      // The console's old address: /platform/x moved to /admin/platform/x.
+      {
+        const moved = legacyPlatformRedirect(pathname);
+        if (moved) return NextResponse.redirect(new URL(`${moved}${search}`, request.url), 308);
+      }
+
+      // The platform console: anonymous visitors go to its sign-in page.
       // (The console's own guard checks the session and the platform role.)
       if (
-        startsWithSegment(pathname, "/platform") &&
-        pathname !== "/platform/sign-in" &&
+        startsWithSegment(pathname, "/admin") &&
+        !PLATFORM_PUBLIC_PATHS.includes(pathname) &&
         !getSessionCookie(request)
       ) {
         const url = request.nextUrl.clone();
-        url.pathname = "/platform/sign-in";
+        url.pathname = PLATFORM_SIGN_IN;
         url.search = "";
-        url.searchParams.set("next", pathname);
+        url.searchParams.set("next", pathname.startsWith(PLATFORM_HOME) ? pathname : PLATFORM_HOME);
         return NextResponse.redirect(url);
       }
       return NextResponse.next();

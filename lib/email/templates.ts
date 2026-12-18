@@ -32,12 +32,12 @@ function layout(options: { heading: string; paragraphs: string[]; button: { labe
   <body style="margin:0;padding:24px;background:#f6f6f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:8px;border:1px solid #e4e4e7">
       <tr><td style="padding:32px">
-        <p style="margin:0 0 16px;font-size:14px;font-weight:600;color:#4f46e5">Handly</p>
+        <p style="margin:0 0 16px;font-size:14px;font-weight:600;color:#24358f">Handly</p>
         <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escapeHtml(heading)}</h1>
         ${paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(p)}</p>`).join("\n        ")}
-        <p style="margin:24px 0"><a href="${url}" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600">${escapeHtml(button.label)}</a></p>
+        <p style="margin:24px 0"><a href="${url}" style="display:inline-block;padding:10px 18px;background:#24358f;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600">${escapeHtml(button.label)}</a></p>
         <p style="margin:0 0 8px;font-size:13px;color:#71717a">Or paste this link into your browser:</p>
-        <p style="margin:0 0 24px;font-size:13px;word-break:break-all"><a href="${url}" style="color:#4f46e5">${url}</a></p>
+        <p style="margin:0 0 24px;font-size:13px;word-break:break-all"><a href="${url}" style="color:#24358f">${url}</a></p>
         <p style="margin:0;font-size:13px;color:#71717a">${escapeHtml(footer)}</p>
       </td></tr>
     </table>
@@ -69,6 +69,25 @@ export function invitationEmail(input: {
     ],
     button: { label: "Accept invitation", url: input.link },
     footer: "If you were not expecting this invitation, you can ignore this email.",
+  });
+}
+
+/** An invitation to the platform console (lib/data/actions/platform.ts). */
+export function platformStaffInvitationEmail(input: {
+  inviterName: string;
+  name: string;
+  role: "Admin" | "Manager";
+  link: string;
+}): EmailContent {
+  const role = input.role === "Admin" ? "an admin" : "a manager";
+  return build(`${input.inviterName} added you to the Handly platform console`, {
+    heading: "Set up your platform account",
+    paragraphs: [
+      `Hi ${input.name}, ${input.inviterName} added you to Handly's platform console as ${role}.`,
+      "Use the button below to choose your password. The link works once and expires in 7 days.",
+    ],
+    button: { label: "Choose a password", url: input.link },
+    footer: "If you were not expecting this, you can ignore this email.",
   });
 }
 

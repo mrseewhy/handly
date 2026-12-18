@@ -4,9 +4,10 @@ import { EmptyState, PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { AuditDescription } from "@/components/platform/audit-description";
 import { listAuditLog } from "@/lib/data/dal/platform";
+import { PLATFORM_AUDIT } from "@/lib/platform-paths";
 import { formatDateTime } from "@/lib/format";
 
-/** Every organisation created, suspended, restored or deleted, newest first. */
+/** Every organisation and staff change, newest first. */
 export default async function PlatformAuditPage({
   searchParams,
 }: {
@@ -17,7 +18,7 @@ export default async function PlatformAuditPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Audit log" description="Organisation sign-ups and every action taken in this console." />
+      <PageHeader title="Audit log" description="Organisation sign-ups and every change made in this console, to organisations and to staff." />
 
       <Card>
         <CardContent className="p-0">
@@ -36,7 +37,7 @@ export default async function PlatformAuditPage({
         </CardContent>
       </Card>
 
-      <Pagination page={entries} basePath="/platform/audit" />
+      <Pagination page={entries} basePath={PLATFORM_AUDIT} />
     </div>
   );
 }

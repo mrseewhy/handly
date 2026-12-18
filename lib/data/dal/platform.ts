@@ -6,18 +6,20 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getPlatformAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { contactMessages, organizations, platformAuditLog, user } from "@/lib/db/schema";
+import { contactMessages, organizations, platformAuditLog, tickets, user } from "@/lib/db/schema";
 import { UnauthorizedError } from "@/lib/data/dal/session";
 import { getAiUsageToday } from "@/lib/ai/usage";
 import { makePage, parsePage, type Page } from "@/lib/pagination";
-import { PLATFORM_ADMIN_ROLE } from "@/lib/roles";
+import { PLATFORM_HOME, PLATFORM_SIGN_IN } from "@/lib/platform-paths";
+import { canManagePlatformStaff, isPlatformRole, PLATFORM_ADMIN_ROLE, type PlatformRole } from "@/lib/roles";
 import { getRootDomain, parseHost } from "@/lib/tenant-host";
 
 /**
  * The super-admin console's data layer (docs/multi-tenancy.md §10).
  *
- * Platform staff are accounts with no workspace (organization_id null) and
- * the platform_admin role, signed in on the root domain only. They manage
+ * Platform staff are accounts with no workspace (organization_id null) and a
+ * platform role (admin or manager, lib/roles.ts), signed in on the root
+ * domain only. They manage
  * organisations, but this layer deliberately offers no way to read a
  * workspace's tickets or threads: support access to tenant data, if ever
  * needed, should be explicit, time-limited and audited (§15).
@@ -27,9 +29,10 @@ export interface PlatformActor {
   id: string;
   name: string;
   email: string;
+  role: PlatformRole;
 }
 
-/** The signed-in platform admin, or null (wrong host, no session, or not platform staff). */
+/** The signed-in platform staff member, or null (wrong host, no session, or not platform staff). */
 export const getPlatformActor = cache(async (): Promise<PlatformActor | null> => {
   const requestHeaders = await headers();
   if (parseHost(requestHeaders.get("host"), getRootDomain()).kind !== "root") return null;
@@ -43,29 +46,45 @@ export const getPlatformActor = cache(async (): Promise<PlatformActor | null> =>
   };
   // The platform instance only sees accounts with no workspace; the role is
   // checked as well so a stray no-workspace account is never treated as staff.
-  if (u.organizationId != null || u.role !== PLATFORM_ADMIN_ROLE) return null;
+  if (u.organizationId != null || !isPlatformRole(u.role)) return null;
 
+  // Read the role and suspension fresh: a change made by an admin applies at
+  // once, not when the session cookie's cached copy expires.
   const [row] = await db
-    .select({ suspendedAt: user.suspendedAt })
+    .select({ suspendedAt: user.suspendedAt, role: user.role })
     .from(user)
     .where(and(isNull(user.organizationId), eq(user.id, u.id)))
     .limit(1);
-  if (!row || row.suspendedAt) return null;
+  if (!row || row.suspendedAt || !isPlatformRole(row.role)) return null;
 
-  return { id: u.id, name: u.name, email: u.email };
+  return { id: u.id, name: u.name, email: u.email, role: row.role };
 });
 
-/** Throws unless a platform admin is signed in. For server actions. */
-export async function requirePlatformAdmin(): Promise<PlatformActor> {
+/** Throws unless platform staff (admin or manager) are signed in. For server actions. */
+export async function requirePlatformStaff(): Promise<PlatformActor> {
   const actor = await getPlatformActor();
   if (!actor) throw new UnauthorizedError();
   return actor;
 }
 
-/** Page guard: sends anyone else to the platform sign-in page. */
-export async function requirePlatformAdminPage(next = "/platform"): Promise<PlatformActor> {
+/** Throws unless a platform admin is signed in: staff management. For server actions. */
+export async function requirePlatformAdmin(): Promise<PlatformActor> {
+  const actor = await requirePlatformStaff();
+  if (!canManagePlatformStaff(actor.role)) throw new UnauthorizedError();
+  return actor;
+}
+
+/** Page guard: sends anyone who isn't platform staff to the console's sign-in page. */
+export async function requirePlatformStaffPage(next = PLATFORM_HOME): Promise<PlatformActor> {
   const actor = await getPlatformActor();
-  if (!actor) redirect(`/platform/sign-in?next=${encodeURIComponent(next)}`);
+  if (!actor) redirect(`${PLATFORM_SIGN_IN}?next=${encodeURIComponent(next)}`);
+  return actor;
+}
+
+/** Page guard for admin-only pages: managers go back to the overview. */
+export async function requirePlatformAdminPage(next = PLATFORM_HOME): Promise<PlatformActor> {
+  const actor = await requirePlatformStaffPage(next);
+  if (!canManagePlatformStaff(actor.role)) redirect(PLATFORM_HOME);
   return actor;
 }
 
@@ -123,7 +142,7 @@ function toSummary(row: {
 
 /** Every organisation, newest first. */
 export async function listOrganizations(): Promise<OrganizationSummary[]> {
-  await requirePlatformAdmin();
+  await requirePlatformStaff();
   const rows = await db.select(summaryColumns).from(organizations).orderBy(desc(organizations.createdAt));
   return rows.map(toSummary);
 }
@@ -140,7 +159,7 @@ export interface OrganizationDetail extends OrganizationSummary {
 
 /** One organisation, with counts and its audit history. No ticket content. */
 export async function getOrganization(id: string): Promise<OrganizationDetail | null> {
-  await requirePlatformAdmin();
+  await requirePlatformStaff();
   const [row] = await db
     .select({
       ...summaryColumns,
@@ -184,11 +203,14 @@ export async function getOrganization(id: string): Promise<OrganizationDetail | 
 /* Audit log                                                           */
 /* ------------------------------------------------------------------ */
 
+export type AuditAction = (typeof platformAuditLog.action.enumValues)[number];
+
 export interface AuditEntry {
   id: string;
-  action: "org_created" | "org_suspended" | "org_restored" | "org_deleted";
-  organizationId: string;
-  organizationSlug: string;
+  action: AuditAction;
+  /** Null for staff events. */
+  organizationId: string | null;
+  organizationSlug: string | null;
   actorName: string | null;
   detail: Record<string, unknown> | null;
   createdAt: string;
@@ -207,8 +229,8 @@ const auditColumns = {
 function toAudit(row: {
   id: string;
   action: AuditEntry["action"];
-  organizationId: string;
-  organizationSlug: string;
+  organizationId: string | null;
+  organizationSlug: string | null;
   actorName: string | null;
   detail: unknown;
   createdAt: Date;
@@ -222,7 +244,7 @@ function toAudit(row: {
 
 /** Everything platform staff and organisation sign-ups did, newest first. */
 export async function listAuditLog(pageParam?: string | string[]): Promise<Page<AuditEntry>> {
-  await requirePlatformAdmin();
+  await requirePlatformStaff();
   const params = parsePage(pageParam, 50);
   const [rows, [countRow]] = await Promise.all([
     db
@@ -253,7 +275,7 @@ export interface ContactMessageView {
 
 /** Contact-form messages to Handly, unhandled first, then oldest first. */
 export async function listContactMessages(): Promise<ContactMessageView[]> {
-  await requirePlatformAdmin();
+  await requirePlatformStaff();
   const rows = await db
     .select()
     .from(contactMessages)
@@ -271,10 +293,130 @@ export async function listContactMessages(): Promise<ContactMessageView[]> {
 
 /** For the console navigation badge. */
 export async function countUnhandledMessages(): Promise<number> {
-  await requirePlatformAdmin();
+  await requirePlatformStaff();
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(contactMessages)
     .where(isNull(contactMessages.handledAt));
   return row?.n ?? 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface PlatformOverview {
+  organizations: { total: number; active: number; suspended: number; newThisWeek: number };
+  people: number;
+  tickets: { total: number; open: number };
+  unhandledMessages: number;
+  staff: { admins: number; managers: number };
+  newest: OrganizationSummary[];
+  recent: AuditEntry[];
+}
+
+/** The console's landing page: counts across the platform, newest sign-ups, latest events. */
+export async function getPlatformOverview(): Promise<PlatformOverview> {
+  await requirePlatformStaff();
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+
+  const [[orgs], [people], [ticketCounts], [messages], [staffCounts], newest, recent] = await Promise.all([
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        active: sql<number>`count(*) filter (where ${organizations.status} = 'active')::int`,
+        suspended: sql<number>`count(*) filter (where ${organizations.status} = 'suspended')::int`,
+        newThisWeek: sql<number>`count(*) filter (where ${organizations.createdAt} >= ${weekAgo})::int`,
+      })
+      .from(organizations),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(user)
+      .where(sql`${user.organizationId} is not null`),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        open: sql<number>`count(*) filter (where ${tickets.status} in ('open', 'in_progress', 'pending', 'on_hold'))::int`,
+      })
+      .from(tickets),
+    db.select({ n: sql<number>`count(*)::int` }).from(contactMessages).where(isNull(contactMessages.handledAt)),
+    db
+      .select({
+        admins: sql<number>`count(*) filter (where ${user.role} = 'platform_admin')::int`,
+        managers: sql<number>`count(*) filter (where ${user.role} = 'platform_manager')::int`,
+      })
+      .from(user)
+      .where(and(isNull(user.organizationId), isNull(user.suspendedAt))),
+    db.select(summaryColumns).from(organizations).orderBy(desc(organizations.createdAt)).limit(5),
+    db
+      .select(auditColumns)
+      .from(platformAuditLog)
+      .leftJoin(user, eq(user.id, platformAuditLog.actorId))
+      .orderBy(desc(platformAuditLog.createdAt))
+      .limit(6),
+  ]);
+
+  return {
+    organizations: {
+      total: orgs?.total ?? 0,
+      active: orgs?.active ?? 0,
+      suspended: orgs?.suspended ?? 0,
+      newThisWeek: orgs?.newThisWeek ?? 0,
+    },
+    people: people?.n ?? 0,
+    tickets: { total: ticketCounts?.total ?? 0, open: ticketCounts?.open ?? 0 },
+    unhandledMessages: messages?.n ?? 0,
+    staff: { admins: staffCounts?.admins ?? 0, managers: staffCounts?.managers ?? 0 },
+    newest: newest.map(toSummary),
+    recent: recent.map(toAudit),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Platform staff (admins only)                                        */
+/* ------------------------------------------------------------------ */
+
+export interface PlatformStaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: PlatformRole;
+  /** False until they open their invitation and choose a password. */
+  hasPassword: boolean;
+  suspended: boolean;
+  createdAt: string;
+  isYou: boolean;
+}
+
+/** Every platform staff account, admins first, then by name. */
+export async function listPlatformStaff(): Promise<PlatformStaffMember[]> {
+  const actor = await requirePlatformAdmin();
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      suspendedAt: user.suspendedAt,
+      createdAt: user.createdAt,
+      // Written out in full: see the note on summaryColumns.
+      hasPassword: sql<boolean>`exists (select 1 from auth.account a
+        where a.user_id = "user"."id" and a.provider_id = 'credential' and a.password is not null)`,
+    })
+    .from(user)
+    .where(isNull(user.organizationId))
+    .orderBy(sql`${user.role} = ${PLATFORM_ADMIN_ROLE} desc`, asc(user.name));
+
+  return rows
+    .filter((row): row is typeof row & { role: PlatformRole } => isPlatformRole(row.role))
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      hasPassword: row.hasPassword,
+      suspended: row.suspendedAt !== null,
+      createdAt: row.createdAt.toISOString(),
+      isYou: row.id === actor.id,
+    }));
 }
