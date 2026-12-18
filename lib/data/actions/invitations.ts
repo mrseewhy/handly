@@ -162,7 +162,7 @@ export async function acceptInvitationNewAccount(
     return { error: `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.` };
   }
 
-  const limit = rateLimit(await clientKey("accept-invite"), { limit: 10, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(await clientKey("accept-invite"), { limit: 10, windowMs: 15 * 60_000 });
   if (!limit.ok) return { error: "Too many attempts. Try again later." };
 
   const invitation = await findInvitationByToken(token);

@@ -47,7 +47,7 @@ function NotificationList({ items, role }: { items: AppNotification[]; role: She
                   {!n.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
                 </span>
                 <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{n.body}</span>
-                <time dateTime={n.at} className="mt-1 block text-[11px] text-subtle-foreground">
+                <time dateTime={n.at} className="mt-1 block text-[11px] text-subtle-foreground" suppressHydrationWarning>
                   {formatRelativeTime(n.at)}
                 </time>
               </span>

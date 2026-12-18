@@ -23,6 +23,7 @@ Pure logic, no database, no session.
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
 | `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
 | `tests/turnstile.test.ts` | Turnstile verification against a fake siteverify: token checks, wrong action or host refused, fails closed, test keys outside production only, config fallbacks |
+| `tests/env-check.test.ts` | Production configuration check: complete config passes, each missing or unsafe setting is named |
 | `tests/email.test.ts` | Invitation, reset and confirmation emails (content, links, HTML escaping); which sender is used |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed |

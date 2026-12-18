@@ -46,7 +46,7 @@ export async function platformSignIn(
   }
   if (!email || !password) return { error: "Enter your email and password.", email };
 
-  const limit = rateLimit(await clientKey("platform-signin"), { limit: 5, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(await clientKey("platform-signin"), { limit: 5, windowMs: 15 * 60_000 });
   if (!limit.ok) return { error: "Too many attempts. Wait a few minutes and try again.", email };
 
   const auth = getPlatformAuth();

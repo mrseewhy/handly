@@ -38,7 +38,7 @@ export async function submitContactMessage(input: {
   }
 
   // Public endpoint: 5 messages per IP per 10 minutes.
-  const limit = rateLimit(await clientKey("contact"), {
+  const limit = await rateLimit(await clientKey("contact"), {
     limit: 5,
     windowMs: 10 * 60_000,
   });

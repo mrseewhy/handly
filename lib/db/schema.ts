@@ -519,6 +519,17 @@ export const aiSuggestions = pgTable(
 export type AiSuggestionRow = typeof aiSuggestions.$inferSelect;
 
 /**
+ * Rate-limit counters, shared by every server instance (lib/rate-limit.ts).
+ * One row per key and window; the daily maintenance job deletes expired rows.
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  /** When the current window ends; the next hit after it starts a new one. */
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/**
  * AI calls per workspace per day (UTC). Every workspace shares one model API
  * key, so usage is counted, and capped, per workspace: one busy workspace must
  * not exhaust the quota for everyone (docs/multi-tenancy.md §9.2). Written

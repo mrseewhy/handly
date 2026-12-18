@@ -36,6 +36,13 @@
       "when": 1797592647029,
       "tag": "0004_domains",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797628845518,
+      "tag": "0005_rate_limits",
+      "breakpoints": true
     }
   ]
 }

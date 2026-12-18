@@ -22,7 +22,9 @@ const CUSTOMER_ID = "usr_customer_alex";
 const OTHER_CUSTOMER_ID = "usr_customer_dana";
 
 /** Fixed "now" so seeded SLA states are stable and reproducible. */
-const NOW = new Date("2026-10-05T12:00:00.000Z");
+// Demo dates are relative to when the seed runs, so "3h ago" is three hours
+// before you seeded and SLA timers are live.
+const NOW = new Date();
 const hoursAgo = (h: number): Date => new Date(NOW.getTime() - h * 3_600_000);
 
 const SLA_HOURS: Record<string, number> = { urgent: 4, high: 8, medium: 24, low: 72 };
