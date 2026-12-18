@@ -147,7 +147,7 @@ test.describe("profile & settings", () => {
     await page.locator("#signup-name").fill("Password Rotator");
     await page.locator("#signup-email").fill(email);
     await page.locator("#signup-password").fill(original);
-    await page.getByRole("button", { name: /create account|sign up/i }).click();
+    await submitSignUpForm(page.getByRole("button", { name: /create account|sign up/i }));
     await page.waitForURL((url) => !url.pathname.startsWith("/sign-up"), { timeout: 20_000 });
 
     await gotoReady(page, "/dashboard/settings");
