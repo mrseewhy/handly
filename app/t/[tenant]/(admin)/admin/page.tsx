@@ -22,7 +22,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { SlaBadge } from "@/components/ui/sla";
 import { PriorityInline, StatusBadge } from "@/components/tickets/status-badges";
-import { NOW } from "@/lib/format";
 import { requireStaffPage } from "@/lib/data/dal/session";
 import { getAiUsageToday } from "@/lib/data/dal/ai";
 import { isAiConfigured } from "@/lib/ai/gemini";
@@ -43,6 +42,7 @@ const kindIcon = {
 
 export default async function AdminDashboardPage() {
   await requireStaffPage();
+  const today = new Date();
   const aiEnabled = isAiConfigured();
   const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, sortedActivityLog, aiUsage] =
     await Promise.all([
@@ -78,7 +78,7 @@ export default async function AdminDashboardPage() {
     {
       label: "Resolved today",
       value: adminStats.resolvedToday,
-      hint: formatLongDay(NOW),
+      hint: formatLongDay(today),
       href: "/admin/tickets/answered",
       tone: "text-success",
     },
@@ -95,7 +95,7 @@ export default async function AdminDashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description={`Support overview for ${formatLongDay(NOW)}.`}
+        description={`Support overview for ${formatLongDay(today)}.`}
       />
 
       <Breadcrumbs
