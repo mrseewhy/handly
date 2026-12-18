@@ -82,7 +82,7 @@ export async function checkCustomDomain(): Promise<
     return { ok: false, error: "Only owners and admins can change the workspace's domain." };
   }
 
-  const limit = rateLimit(await clientKey("check-domain"), { limit: 20, windowMs: 5 * 60_000 });
+  const limit = await rateLimit(await clientKey("check-domain"), { limit: 20, windowMs: 5 * 60_000 });
   if (!limit.ok) return { ok: false, error: `Too many checks. Try again in ${limit.retryAfter}s.` };
 
   const domain = await getDomainForOrganization(db, actor.organizationId);

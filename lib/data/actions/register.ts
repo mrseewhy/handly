@@ -70,7 +70,7 @@ export async function checkSubdomain(
   const check = validateSubdomain(input);
   if (!check.ok) return check;
 
-  const limit = rateLimit(await clientKey("check-subdomain"), { limit: 60, windowMs: 5 * 60_000 });
+  const limit = await rateLimit(await clientKey("check-subdomain"), { limit: 60, windowMs: 5 * 60_000 });
   if (!limit.ok) return { ok: false, reason: "Too many checks. Wait a moment and try again." };
 
   return (await isSlugFree(check.slug))
@@ -104,7 +104,7 @@ export async function registerOrganization(
   const input = check.value;
 
   // Each sign-up creates a workspace: keep it to a handful per network per hour.
-  const limit = rateLimit(await clientKey("register"), { limit: 5, windowMs: 60 * 60_000 });
+  const limit = await rateLimit(await clientKey("register"), { limit: 5, windowMs: 60 * 60_000 });
   if (!limit.ok) return fail("Too many sign-ups from your network. Try again later.");
 
   // Bots are stopped before anything is created. The widget puts its token in

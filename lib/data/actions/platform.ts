@@ -66,7 +66,7 @@ export async function platformSignIn(
   if (!(await onRootDomain())) return { error: "Platform staff sign in on the main Handly site.", email };
   if (!email || !password) return { error: "Enter your email and password.", email };
 
-  const limit = rateLimit(await clientKey("platform-signin"), { limit: 5, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(await clientKey("platform-signin"), { limit: 5, windowMs: 15 * 60_000 });
   if (!limit.ok) return { error: "Too many attempts. Wait a few minutes and try again.", email };
 
   const requestHeaders = await headers();

@@ -43,6 +43,13 @@
       "when": 1797632214541,
       "tag": "0005_platform_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798505626401,
+      "tag": "0006_rate_limits",
+      "breakpoints": true
     }
   ]
 }
