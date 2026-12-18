@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test";
+import { gotoReady, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
+
+/**
+ * Roles inside a workspace (lib/roles.ts, docs/multi-tenancy.md §6).
+ *
+ * Acme: Maya is the owner ("admin" in USERS), Sam is an agent.
+ */
+
+test.describe("roles", () => {
+  test("an agent works the queue but cannot manage people", async ({ page }) => {
+    await signIn(page, "agent");
+
+    await page.goto("/admin/tickets");
+    await expect(page).toHaveURL(/\/admin\/tickets$/);
+
+    const nav = page.getByRole("navigation").first();
+    await expect(nav.getByRole("link", { name: "All tickets" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Team" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Users" })).toHaveCount(0);
+
+    // Typing the URLs sends them back to the staff dashboard.
+    for (const path of ["/admin/users", "/admin/admins"]) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(/\/admin$/);
+    }
+  });
+
+  test("the owner sees the team with roles, and cannot change their own row", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.goto("/admin/admins");
+
+    const ownerRow = page.locator("tr", { hasText: "Maya Lindqvist" });
+    await expect(ownerRow).toContainText("Owner");
+    await expect(ownerRow.getByRole("button")).toHaveCount(0);
+
+    const agentRow = page.locator("tr", { hasText: "Sam Okafor" });
+    await expect(agentRow).toContainText("Agent");
+    await expect(agentRow.getByRole("button", { name: "Make Sam Okafor an admin" })).toBeVisible();
+  });
+
+  test("a customer can be made an agent, then an admin, then removed", async ({ page }) => {
+    test.setTimeout(150_000);
+    // Own account: changing a seeded user's role leaks into other tests.
+    const name = `Promote Me ${stamp()}`;
+    const email = `promote-${stamp()}@example.com`;
+    await gotoReady(page, "/sign-up");
+    await page.locator("#signup-name").fill(name);
+    await page.locator("#signup-email").fill(email);
+    await page.locator("#signup-password").fill("promote-me-password-1");
+    await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
+    await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
+    await signOut(page);
+
+    await signIn(page, "admin");
+
+    // Users → Make agent.
+    await page.goto("/admin/users");
+    await page.getByRole("button", { name: `Make ${name} an agent` }).click();
+    await page.getByRole("button", { name: "Make agent" }).last().click();
+    await expect(page.getByText("Added to the team")).toBeVisible({ timeout: 20_000 });
+
+    // Team → Make admin.
+    await page.goto("/admin/admins");
+    const row = page.locator("tr", { hasText: name });
+    await expect(row).toContainText("Agent");
+    await row.getByRole("button", { name: `Make ${name} an admin` }).click();
+    await expect(row).toContainText("Admin", { timeout: 20_000 });
+
+    // Team → Remove: back to being a customer.
+    await row.getByRole("button", { name: `Remove ${name} from the team` }).click();
+    await page.getByRole("button", { name: "Remove from team" }).click();
+    await expect(page.locator("tr", { hasText: name })).toHaveCount(0, { timeout: 20_000 });
+
+    await page.goto("/admin/users");
+    await expect(page.locator("tr", { hasText: name })).toBeVisible();
+  });
+
+  test("the owner cannot delete their own account", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.goto("/admin/profile");
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.locator("#delete-password").fill("handly-demo-2026");
+    await page.getByRole("button", { name: "Permanently delete account" }).click();
+    await expect(page.getByText(/own this workspace/i)).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/admin\/profile/);
+  });
+});

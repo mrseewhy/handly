@@ -1,6 +1,8 @@
 # Handly Design System
 
-Design system for **Handly**, a Customer Support & Ticket Management app.
+Design system for **Handly**, a multi-tenant help desk: each company gets a workspace at its own address, where customers open tickets and staff answer them with optional AI triage and reply drafts.
+
+**Direction: carbon-copy tickets.** The palette and type come from service-desk ticket forms: carbon-ink blue on form-white paper, a canary-yellow copy for the AI's suggestions, a red stamp for urgency, and a ticket stub with a perforated edge as the one illustrative motif.
 Stack: Next.js 16 (App Router), React, Tailwind CSS v4, `next-themes`, `lucide-react`.
 
 ---
@@ -20,44 +22,47 @@ Stack: Next.js 16 (App Router), React, Tailwind CSS v4, `next-themes`, `lucide-r
 
 ### 2.1 Brand palette
 
-Handly Indigo is the primary brand color. Amber is a warm accent used sparingly (highlights, onboarding, "new" badges).
+Carbon ink is the primary colour, and also the text colour: the product reads like a filled-in form. Canary is reserved for AI suggestions and text selection, so yellow always means "the AI proposed this".
 
-| Token                | Light     | Dark      | Use                                               |
-| -------------------- | --------- | --------- | ------------------------------------------------- |
-| `primary`            | `#4F46E5` | `#818CF8` | Primary buttons, links, active nav, focus ring    |
-| `primary-hover`      | `#4338CA` | `#A5B4FC` | Hover state for primary                           |
-| `primary-active`     | `#3730A3` | `#C7D2FE` | Pressed state                                     |
-| `primary-foreground` | `#FFFFFF` | `#0B0B12` | Text/icons on primary                             |
-| `primary-subtle`     | `#EEF0FF` | `#1E1F4B` | Selected rows, soft badges, active nav background |
-| `accent`             | `#F59E0B` | `#FBBF24` | Highlights, "new", onboarding callouts            |
-| `accent-foreground`  | `#1F1300` | `#1F1300` | Text on accent                                    |
+| Token                | Light     | Dark      | Use                                                       |
+| -------------------- | --------- | --------- | --------------------------------------------------------- |
+| `primary`            | `#24358F` | `#A9B6FF` | Carbon ink: primary buttons, links, active nav, focus ring |
+| `primary-hover`      | `#1C2A75` | `#C4CDFF` | Hover state for primary                                   |
+| `primary-active`     | `#162160` | `#DBE1FF` | Pressed state                                             |
+| `primary-foreground` | `#FFFFFF` | `#0E1230` | Text/icons on primary                                     |
+| `primary-subtle`     | `#E6E9F7` | `#222A63` | Selected rows, soft badges, active nav background         |
+| `accent`             | `#F5D547` | `#F5D547` | Canary: AI suggestions, highlights, selection             |
+| `accent-foreground`  | `#2A2200` | `#2A2200` | Text on canary                                            |
+| `accent-subtle`      | `#FDF6D3` | `#3A3317` | Canary background wash                                    |
 
 ### 2.2 Neutrals (surfaces, text, borders)
 
+Neutrals are tinted toward the ink, never pure grey. Dark mode is deep carbon navy, not black.
+
 | Token               | Light     | Dark      | Use                                                   |
 | ------------------- | --------- | --------- | ----------------------------------------------------- |
-| `background`        | `#FAFAFB` | `#0B0B12` | App canvas                                            |
-| `surface`           | `#FFFFFF` | `#13131D` | Cards, panels, tables                                 |
-| `surface-elevated`  | `#FFFFFF` | `#1B1B28` | Popovers, dropdowns, modals                           |
-| `surface-muted`     | `#F3F3F6` | `#171722` | Table headers, input fills, code blocks               |
-| `border`            | `#E4E4EA` | `#2A2A3A` | Default borders, dividers                             |
-| `border-strong`     | `#CFCFD8` | `#3B3B50` | Inputs, emphasized dividers                           |
-| `foreground`        | `#14141F` | `#F2F2F7` | Primary text                                          |
-| `muted-foreground`  | `#5B5B6E` | `#9A9AB0` | Secondary text, captions, placeholders                |
-| `subtle-foreground` | `#8A8A9C` | `#6E6E85` | Disabled text, tertiary meta (not for essential info) |
+| `background`        | `#F4F5F7` | `#0E1230` | Form-white canvas                                     |
+| `surface`           | `#FFFFFF` | `#151A3D` | Cards, panels, tables                                 |
+| `surface-elevated`  | `#FFFFFF` | `#1C2250` | Popovers, dropdowns, modals                           |
+| `surface-muted`     | `#ECEEF3` | `#121738` | Table headers, input fills, ticket stubs              |
+| `border`            | `#DADDE7` | `#2A3163` | Default borders, dividers                             |
+| `border-strong`     | `#BCC1D3` | `#3A4380` | Inputs, emphasized dividers                           |
+| `foreground`        | `#161D45` | `#E9ECF8` | Primary text (ink)                                    |
+| `muted-foreground`  | `#4F5677` | `#A3AACB` | Secondary text, captions, placeholders                |
+| `subtle-foreground` | `#7F86A3` | `#737DA8` | Disabled text, tertiary meta (not for essential info) |
 
 ### 2.3 Semantic colors
 
 | Token            | Light     | Dark      | Use                                               |
 | ---------------- | --------- | --------- | ------------------------------------------------- |
-| `success`        | `#059669` | `#34D399` | Resolved, positive confirmations                  |
-| `success-subtle` | `#E6F7F0` | `#0C2A21` | Success backgrounds                               |
-| `warning`        | `#D97706` | `#FBBF24` | Pending, approaching SLA                          |
-| `warning-subtle` | `#FEF3E2` | `#2E2008` | Warning backgrounds                               |
-| `danger`         | `#E11D48` | `#FB7185` | Errors, urgent, SLA breached, destructive actions |
-| `danger-subtle`  | `#FFE8EE` | `#33121B` | Danger backgrounds                                |
-| `info`           | `#0284C7` | `#38BDF8` | Open/new tickets, informational notices           |
-| `info-subtle`    | `#E4F4FC` | `#0A2535` | Info backgrounds                                  |
+| `success`        | `#0F7A52` | `#4FD1A0` | Resolved, positive confirmations                  |
+| `success-subtle` | `#E3F4EC` | `#10332C` | Success backgrounds                               |
+| `warning`        | `#B45F06` | `#F3B94E` | Pending, approaching SLA                          |
+| `warning-subtle` | `#FDF0DC` | `#382A12` | Warning backgrounds                               |
+| `danger`         | `#C2342B` | `#FF8A7F` | Stamp red: errors, urgent, SLA breached, destructive |
+| `danger-subtle`  | `#FBE7E5` | `#3D1A22` | Danger backgrounds                                |
+| `info`           | `#1D6FB8` | `#6CB8F5` | Open/new tickets, informational notices           |
+| `info-subtle`    | `#E3EFF9` | `#13294A` | Info backgrounds                                  |
 
 ### 2.4 Ticket status colors
 
@@ -65,21 +70,21 @@ Always pair color with a label and an icon.
 
 | Status                        | Token             | Light     | Dark      | Icon (lucide)  |
 | ----------------------------- | ----------------- | --------- | --------- | -------------- |
-| Open                          | `status-open`     | `#0284C7` | `#38BDF8` | `CircleDot`    |
-| In progress                   | `status-progress` | `#7C3AED` | `#A78BFA` | `Loader`       |
-| Pending (waiting on customer) | `status-pending`  | `#D97706` | `#FBBF24` | `Clock`        |
-| On hold                       | `status-hold`     | `#64748B` | `#94A3B8` | `PauseCircle`  |
-| Resolved                      | `status-resolved` | `#059669` | `#34D399` | `CheckCircle2` |
-| Closed                        | `status-closed`   | `#6B7280` | `#9CA3AF` | `Archive`      |
+| Open                          | `status-open`     | `#1D6FB8` | `#6CB8F5` | `CircleDot`    |
+| In progress                   | `status-progress` | `#6D3FC4` | `#B9A0FF` | `Loader`       |
+| Pending (waiting on customer) | `status-pending`  | `#B45F06` | `#F3B94E` | `Clock`        |
+| On hold                       | `status-hold`     | `#5D6684` | `#A3AACB` | `PauseCircle`  |
+| Resolved                      | `status-resolved` | `#0F7A52` | `#4FD1A0` | `CheckCircle2` |
+| Closed                        | `status-closed`   | `#6B7088` | `#8F97BB` | `Archive`      |
 
 ### 2.5 Priority colors
 
 | Priority | Token             | Light     | Dark      | Icon (lucide)     |
 | -------- | ----------------- | --------- | --------- | ----------------- |
-| Urgent   | `priority-urgent` | `#E11D48` | `#FB7185` | `AlertOctagon`    |
-| High     | `priority-high`   | `#EA580C` | `#FB923C` | `ArrowUpCircle`   |
-| Medium   | `priority-medium` | `#D97706` | `#FBBF24` | `MinusCircle`     |
-| Low      | `priority-low`    | `#64748B` | `#94A3B8` | `ArrowDownCircle` |
+| Urgent   | `priority-urgent` | `#C2342B` | `#FF8A7F` | `AlertOctagon`    |
+| High     | `priority-high`   | `#C4520F` | `#FFA66B` | `ArrowUpCircle`   |
+| Medium   | `priority-medium` | `#B45F06` | `#F3B94E` | `MinusCircle`     |
+| Low      | `priority-low`    | `#5D6684` | `#A3AACB` | `ArrowDownCircle` |
 
 ### 2.6 SLA indicator
 
@@ -109,188 +114,7 @@ npm install next-themes lucide-react
 
 ### 3.2 `app/globals.css`
 
-```css
-@import "tailwindcss";
-
-/* Class-based dark mode: <html class="dark"> */
-@custom-variant dark (&:where(.dark, .dark *));
-
-:root {
-  /* Brand */
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-active: #3730a3;
-  --primary-foreground: #ffffff;
-  --primary-subtle: #eef0ff;
-  --accent: #f59e0b;
-  --accent-foreground: #1f1300;
-
-  /* Neutrals */
-  --background: #fafafb;
-  --surface: #ffffff;
-  --surface-elevated: #ffffff;
-  --surface-muted: #f3f3f6;
-  --border: #e4e4ea;
-  --border-strong: #cfcfd8;
-  --foreground: #14141f;
-  --muted-foreground: #5b5b6e;
-  --subtle-foreground: #8a8a9c;
-
-  /* Semantic */
-  --success: #059669;
-  --success-subtle: #e6f7f0;
-  --warning: #d97706;
-  --warning-subtle: #fef3e2;
-  --danger: #e11d48;
-  --danger-subtle: #ffe8ee;
-  --info: #0284c7;
-  --info-subtle: #e4f4fc;
-
-  /* Ticket status */
-  --status-open: #0284c7;
-  --status-progress: #7c3aed;
-  --status-pending: #d97706;
-  --status-hold: #64748b;
-  --status-resolved: #059669;
-  --status-closed: #6b7280;
-
-  /* Priority */
-  --priority-urgent: #e11d48;
-  --priority-high: #ea580c;
-  --priority-medium: #d97706;
-  --priority-low: #64748b;
-
-  /* Focus */
-  --ring: #4f46e5;
-
-  /* Shape */
-  --radius: 0.5rem;
-
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgb(20 20 31 / 0.06);
-  --shadow-md: 0 4px 12px rgb(20 20 31 / 0.08);
-  --shadow-lg: 0 12px 32px rgb(20 20 31 / 0.12);
-}
-
-.dark {
-  --primary: #818cf8;
-  --primary-hover: #a5b4fc;
-  --primary-active: #c7d2fe;
-  --primary-foreground: #0b0b12;
-  --primary-subtle: #1e1f4b;
-  --accent: #fbbf24;
-  --accent-foreground: #1f1300;
-
-  --background: #0b0b12;
-  --surface: #13131d;
-  --surface-elevated: #1b1b28;
-  --surface-muted: #171722;
-  --border: #2a2a3a;
-  --border-strong: #3b3b50;
-  --foreground: #f2f2f7;
-  --muted-foreground: #9a9ab0;
-  --subtle-foreground: #6e6e85;
-
-  --success: #34d399;
-  --success-subtle: #0c2a21;
-  --warning: #fbbf24;
-  --warning-subtle: #2e2008;
-  --danger: #fb7185;
-  --danger-subtle: #33121b;
-  --info: #38bdf8;
-  --info-subtle: #0a2535;
-
-  --status-open: #38bdf8;
-  --status-progress: #a78bfa;
-  --status-pending: #fbbf24;
-  --status-hold: #94a3b8;
-  --status-resolved: #34d399;
-  --status-closed: #9ca3af;
-
-  --priority-urgent: #fb7185;
-  --priority-high: #fb923c;
-  --priority-medium: #fbbf24;
-  --priority-low: #94a3b8;
-
-  --ring: #818cf8;
-
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.5);
-  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
-}
-
-/* Expose tokens as Tailwind utilities: bg-surface, text-muted-foreground, etc. */
-@theme inline {
-  --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-active: var(--primary-active);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary-subtle: var(--primary-subtle);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-
-  --color-background: var(--background);
-  --color-surface: var(--surface);
-  --color-surface-elevated: var(--surface-elevated);
-  --color-surface-muted: var(--surface-muted);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-foreground: var(--foreground);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-subtle-foreground: var(--subtle-foreground);
-
-  --color-success: var(--success);
-  --color-success-subtle: var(--success-subtle);
-  --color-warning: var(--warning);
-  --color-warning-subtle: var(--warning-subtle);
-  --color-danger: var(--danger);
-  --color-danger-subtle: var(--danger-subtle);
-  --color-info: var(--info);
-  --color-info-subtle: var(--info-subtle);
-
-  --color-status-open: var(--status-open);
-  --color-status-progress: var(--status-progress);
-  --color-status-pending: var(--status-pending);
-  --color-status-hold: var(--status-hold);
-  --color-status-resolved: var(--status-resolved);
-  --color-status-closed: var(--status-closed);
-
-  --color-priority-urgent: var(--priority-urgent);
-  --color-priority-high: var(--priority-high);
-  --color-priority-medium: var(--priority-medium);
-  --color-priority-low: var(--priority-low);
-
-  --color-ring: var(--ring);
-
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
-
-  --shadow-sm: var(--shadow-sm);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
-
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-}
-
-@layer base {
-  * {
-    border-color: var(--border);
-  }
-  body {
-    background: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-  }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-}
-```
+`app/globals.css` is the source of truth for every token in §2 (light in `:root`, dark in `.dark`) and exposes them to Tailwind through `@theme inline`, so `bg-surface`, `text-muted-foreground`, `bg-accent` and the rest work as utilities. It also defines the type utilities in §4 and the perforation and suggestion animations in §8. Change tokens there and update the tables above in the same change.
 
 ### 3.3 `components/theme-provider.tsx`
 
@@ -315,36 +139,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
 ### 3.4 `app/layout.tsx`
 
-```tsx
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { ThemeProvider } from "@/components/theme-provider";
-import "./globals.css";
+Loads Archivo once, with its width axis, and puts its CSS variable on `<body>`:
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+```tsx
+import { Archivo } from "next/font/google";
+
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
+  axes: ["wdth"],
 });
 
-export const metadata: Metadata = {
-  title: "Handly",
-  description: "Customer support and ticket management",
-};
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        <ThemeProvider>{children}</ThemeProvider>
-      </body>
-    </html>
-  );
-}
+// <body className={archivo.variable}>
 ```
 
 ### 3.5 Theme toggle
@@ -379,25 +185,31 @@ export function ThemeToggle() {
 
 ## 4. Typography
 
-**Fonts:** Geist Sans for UI, Geist Mono for ticket IDs, code, and timestamps.
+**One family: Archivo**, loaded in `app/layout.tsx` with its width axis (`axes: ["wdth"]`). Width does the work a second typeface would: wide for headlines, normal for reading, condensed for ticket numbers. There is no monospace face.
 
-| Style      | Size / Line height | Weight | Tailwind                                | Use                                    |
-| ---------- | ------------------ | ------ | --------------------------------------- | -------------------------------------- |
-| Display    | 36 / 44            | 700    | `text-4xl font-bold tracking-tight`     | Marketing, empty states                |
-| H1         | 30 / 38            | 650    | `text-3xl font-semibold tracking-tight` | Page titles                            |
-| H2         | 24 / 32            | 600    | `text-2xl font-semibold tracking-tight` | Section titles                         |
-| H3         | 18 / 28            | 600    | `text-lg font-semibold`                 | Card titles, panel headings            |
-| Body       | 14 / 22            | 400    | `text-sm`                               | Default UI text                        |
-| Body large | 16 / 24            | 400    | `text-base`                             | Ticket conversation, long-form reading |
-| Small      | 13 / 18            | 400    | `text-[13px]`                           | Table meta, helper text                |
-| Caption    | 12 / 16            | 500    | `text-xs font-medium`                   | Badges, labels, timestamps             |
-| Mono       | 13 / 18            | 500    | `font-mono text-[13px]`                 | Ticket IDs (`HND-1042`), code          |
+| Utility         | Width | Weight | Use                                                            |
+| --------------- | ----- | ------ | -------------------------------------------------------------- |
+| `font-display`  | 118%  | 800    | Marketing headlines (line-height 0.98, tracking −0.025em)      |
+| `font-heading`  | 108%  | 700    | Marketing section headings                                     |
+| `h1.app-title`  | 108%  | 700    | Page titles inside the app (`PageHeader`, auth pages)          |
+| (default)       | 100%  | 400    | Body and UI text                                               |
+| `font-ticket` / `font-mono` | 78% | as set | Ticket IDs (`HND-1042`), counts, SLA timers, prices: tabular figures |
+
+| Style      | Size / Line height | Tailwind                       | Use                                    |
+| ---------- | ------------------ | ------------------------------ | -------------------------------------- |
+| Display    | 44–68 / 0.98       | `font-display text-5xl…`       | Marketing hero and page titles         |
+| H1         | 30 / 36            | `app-title text-3xl`           | App page titles                        |
+| H2         | 30–36              | `font-heading text-3xl`        | Marketing sections                     |
+| H3         | 18 / 28            | `text-lg font-semibold`        | Card titles, panel headings            |
+| Body       | 14 / 22            | `text-sm`                      | Default app UI text                    |
+| Body large | 15–17 / 1.6        | `text-[15px]`, `text-lg`       | Marketing copy, ticket conversation    |
+| Small      | 13 / 18            | `text-[13px]`                  | Table meta, helper text                |
 
 Rules:
 
-- Default UI text is **14px**. Customer messages in a ticket thread use **16px** for comfortable reading.
-- Use `tabular-nums` on counts, SLA timers, and table numbers.
-- Max line length for message content: 70 to 80 characters (`max-w-prose`).
+- Labels are sentence case and semibold. No all-caps or tracked-out labels.
+- Default app UI text is **14px**; marketing body text is **15–17px**. Keep lines under 80 characters (`max-w-xl`/`max-w-2xl`).
+- Headings use `text-wrap: balance`, paragraphs `text-wrap: pretty` (set in `globals.css`).
 
 ---
 
@@ -418,12 +230,14 @@ Rules:
 
 ### 5.2 Radius
 
+Corners are tight, like printed forms. `--radius` is 6px.
+
 | Token          | Value  | Use                         |
 | -------------- | ------ | --------------------------- |
-| `rounded-sm`   | 6px    | Badges, small chips         |
-| `rounded-md`   | 8px    | Buttons, inputs, selects    |
-| `rounded-lg`   | 10px   | Cards, panels               |
-| `rounded-xl`   | 14px   | Modals, large containers    |
+| `rounded-sm`   | 4px    | Badges, canary highlights   |
+| `rounded-md`   | 6px    | Buttons, inputs, selects    |
+| `rounded-lg`   | 8px    | Cards, panels, the ticket   |
+| `rounded-xl`   | 12px   | Modals, large containers    |
 | `rounded-full` | 9999px | Avatars, status dots, pills |
 
 ### 5.3 Elevation
@@ -604,6 +418,7 @@ Bottom-right, `bg-surface-elevated border border-border shadow-md rounded-lg`, w
 | Slow  | 300ms, `cubic-bezier(0.16, 1, 0.3, 1)` | Drawers, modals            |
 
 - Animate opacity and transform only. Avoid animating layout properties.
+- The marketing site has **one** orchestrated moment: on the home page, the AI triage suggestion arrives on the hero ticket (`.suggest-in`) and the safety-rule note is highlighted in canary (`.highlight-sweep`). Don't add entrance animations to other sections.
 - Respect reduced motion:
 
 ```css
@@ -688,3 +503,4 @@ designsystem.md
 | Version | Date       | Notes                                                                 |
 | ------- | ---------- | --------------------------------------------------------------------- |
 | 0.1.0   | 2026-10-05 | Initial design system: tokens, light and dark themes, core components |
+| 0.2.0   | 2026-12-18 | Carbon-copy direction: ink-blue and canary palette, Archivo with width axis replaces Geist, ticket-stub logo, tighter radius, sentence-case labels; marketing site rewritten to match shipped features |

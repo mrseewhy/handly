@@ -8,8 +8,15 @@ import type {
   TicketPriority,
   TicketStatus,
 } from "@/lib/ticket-config";
-import { ForbiddenError, requireActor, requireAdmin, requireTicketReader } from "@/lib/data/dal/session";
+import { ForbiddenError, requireActor, requireStaff, requireTicketReader } from "@/lib/data/dal/session";
+
+/*
+ * Every query below filters on organization_id, taken from the signed-in
+ * actor (who is only ever resolved inside their own workspace). A ticket id
+ * such as HND-12 exists in every workspace, so it is never used alone.
+ */
 import { makePage, parsePage, type Page } from "@/lib/pagination";
+import { isStaff as isStaffRole, normaliseRole } from "@/lib/roles";
 
 /* ------------------------------------------------------------------ */
 /* Public shapes (what the UI renders)                                 */
@@ -96,7 +103,7 @@ interface TicketRowLike {
 
 function toTicketView(
   row: TicketRowLike,
-  viewer: { isAdmin: boolean; replyCount?: number },
+  viewer: { isStaff: boolean; replyCount?: number },
 ): TicketView {
   return {
     id: row.id,
@@ -117,25 +124,28 @@ function toTicketView(
     firstResponseAt: iso(row.firstResponseAt),
     resolvedAt: iso(row.resolvedAt),
     preview: row.preview,
-    unread: viewer.isAdmin ? row.unreadForAdmin : row.unreadForCustomer,
+    unread: viewer.isStaff ? row.unreadForAdmin : row.unreadForCustomer,
     replyCount: viewer.replyCount ?? 0,
   };
 }
 
 /** Assignee display names for a set of tickets, in one query. */
-async function assigneeNames(ids: (string | null)[]): Promise<Map<string, string>> {
+async function assigneeNames(
+  organizationId: string,
+  ids: (string | null)[],
+): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (unique.length === 0) return new Map();
 
   const rows = await db
     .select({ id: user.id, name: user.name })
     .from(user)
-    .where(inArray(user.id, unique));
+    .where(and(eq(user.organizationId, organizationId), inArray(user.id, unique)));
 
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-async function replyCounts(ids: string[]): Promise<Map<string, number>> {
+async function replyCounts(organizationId: string, ids: string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
   const rows = await db
     .select({
@@ -143,23 +153,26 @@ async function replyCounts(ids: string[]): Promise<Map<string, number>> {
       count: sql<number>`count(*)::int`,
     })
     .from(ticketReplies)
-    .where(inArray(ticketReplies.ticketId, ids))
+    .where(
+      and(eq(ticketReplies.organizationId, organizationId), inArray(ticketReplies.ticketId, ids)),
+    )
     .groupBy(ticketReplies.ticketId);
   return new Map(rows.map((r) => [r.ticketId, r.count]));
 }
 
 /** Adds assignee names + reply counts to a batch of rows. */
 async function decorate(
+  organizationId: string,
   rows: TicketRowLike[],
-  isAdmin: boolean,
+  isStaff: boolean,
 ): Promise<TicketView[]> {
   const ids = rows.map((r) => r.id);
   const [names, counts] = await Promise.all([
-    assigneeNames(rows.map((r) => r.assigneeId)),
-    replyCounts(ids),
+    assigneeNames(organizationId, rows.map((r) => r.assigneeId)),
+    replyCounts(organizationId, ids),
   ]);
   return rows.map((row) => ({
-    ...toTicketView(row, { isAdmin, replyCount: counts.get(row.id) ?? 0 }),
+    ...toTicketView(row, { isStaff, replyCount: counts.get(row.id) ?? 0 }),
     assigneeName: row.assigneeId ? names.get(row.assigneeId) ?? null : null,
   }));
 }
@@ -195,7 +208,11 @@ async function paginateMyTickets(
 ): Promise<Page<TicketView>> {
   const actor = await requireActor();
   const params = parsePage(pageParam);
-  const scoped = and(eq(tickets.creatorId, actor.id), where);
+  const scoped = and(
+    eq(tickets.organizationId, actor.organizationId),
+    eq(tickets.creatorId, actor.id),
+    where,
+  );
 
   const [rows, [countRow]] = await Promise.all([
     db
@@ -208,7 +225,7 @@ async function paginateMyTickets(
     db.select({ n: sql<number>`count(*)::int` }).from(tickets).where(scoped),
   ]);
 
-  return makePage(await decorate(rows, false), countRow?.n ?? 0, params);
+  return makePage(await decorate(actor.organizationId, rows, false), countRow?.n ?? 0, params);
 }
 
 /** Tickets belonging to the signed-in customer. */
@@ -223,8 +240,11 @@ export async function listMyAnsweredTickets(
   pageParam?: string | string[],
 ): Promise<Page<TicketView>> {
   return paginateMyTickets(
-    sql`exists (select 1 from ${ticketReplies} r
-          where r.ticket_id = ${tickets.id} and r.kind = 'agent')`,
+    // Written out in full: inside a raw subquery Drizzle may print a column
+    // unqualified, which would compare the reply with itself.
+    sql`exists (select 1 from ticket_replies r
+          where r.organization_id = "tickets"."organization_id"
+            and r.ticket_id = "tickets"."id" and r.kind = 'agent')`,
     pageParam,
   );
 }
@@ -234,12 +254,14 @@ export async function listMyAnsweredTickets(
  * so the two can never drift apart.
  */
 async function paginateTickets(
-  where: SQL | undefined,
+  organizationId: string,
+  filter: SQL | undefined,
   orderBy: SQL | ReturnType<typeof desc>,
   pageParam: string | string[] | undefined,
-  isAdmin: boolean,
+  isStaff: boolean,
 ): Promise<Page<TicketView>> {
   const params = parsePage(pageParam);
+  const where = and(eq(tickets.organizationId, organizationId), filter);
 
   const [rows, [countRow]] = await Promise.all([
     db
@@ -252,23 +274,24 @@ async function paginateTickets(
     db.select({ n: sql<number>`count(*)::int` }).from(tickets).where(where),
   ]);
 
-  return makePage(await decorate(rows, isAdmin), countRow?.n ?? 0, params);
+  return makePage(await decorate(organizationId, rows, isStaff), countRow?.n ?? 0, params);
 }
 
 /** Every ticket, paginated — admin only. */
 export async function listAllTickets(
   pageParam?: string | string[],
 ): Promise<Page<TicketView>> {
-  await requireAdmin();
-  return paginateTickets(undefined, desc(tickets.updatedAt), pageParam, true);
+  const actor = await requireStaff();
+  return paginateTickets(actor.organizationId, undefined, desc(tickets.updatedAt), pageParam, true);
 }
 
 /** No first agent reply yet, oldest first — admin only. */
 export async function listUnansweredTickets(
   pageParam?: string | string[],
 ): Promise<Page<TicketView>> {
-  await requireAdmin();
+  const actor = await requireStaff();
   return paginateTickets(
+    actor.organizationId,
     and(isNull(tickets.firstResponseAt), isNull(tickets.resolvedAt)),
     asc(tickets.createdAt),
     pageParam,
@@ -280,8 +303,9 @@ export async function listUnansweredTickets(
 export async function listAnsweredTickets(
   pageParam?: string | string[],
 ): Promise<Page<TicketView>> {
-  await requireAdmin();
+  const actor = await requireStaff();
   return paginateTickets(
+    actor.organizationId,
     sql`${tickets.firstResponseAt} is not null`,
     desc(tickets.updatedAt),
     pageParam,
@@ -298,21 +322,21 @@ export async function listAnsweredTickets(
  * may read any. Returns null when missing (so pages can call notFound()).
  */
 export async function getTicket(displayId: string): Promise<TicketView | null> {
-  const { actor, isAdmin } = await requireTicketReader();
+  const { actor, isStaff } = await requireTicketReader();
 
   const [row] = await db
     .select(ticketColumns)
     .from(tickets)
-    .where(eq(tickets.id, displayId))
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, displayId)))
     .limit(1);
 
   if (!row) return null;
-  if (!isAdmin && row.creatorId !== actor.id) {
+  if (!isStaff && row.creatorId !== actor.id) {
     // Do not distinguish "not yours" from "not found" to the caller.
     return null;
   }
 
-  const [decorated] = await decorate([row], isAdmin);
+  const [decorated] = await decorate(actor.organizationId, [row], isStaff);
   return decorated;
 }
 
@@ -328,16 +352,16 @@ export async function getTicketOrThrow(displayId: string): Promise<TicketView> {
  * customer can never receive staff-only content.
  */
 export async function listTicketReplies(displayId: string): Promise<ReplyView[]> {
-  const { actor, isAdmin } = await requireTicketReader();
+  const { actor, isStaff } = await requireTicketReader();
 
   const [ticket] = await db
     .select({ creatorId: tickets.creatorId })
     .from(tickets)
-    .where(eq(tickets.id, displayId))
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, displayId)))
     .limit(1);
 
   if (!ticket) return [];
-  if (!isAdmin && ticket.creatorId !== actor.id) {
+  if (!isStaff && ticket.creatorId !== actor.id) {
     throw new ForbiddenError();
   }
 
@@ -345,12 +369,11 @@ export async function listTicketReplies(displayId: string): Promise<ReplyView[]>
     .select()
     .from(ticketReplies)
     .where(
-      isAdmin
-        ? eq(ticketReplies.ticketId, displayId)
-        : and(
-            eq(ticketReplies.ticketId, displayId),
-            ne(ticketReplies.kind, "internal_note"),
-          ),
+      and(
+        eq(ticketReplies.organizationId, actor.organizationId),
+        eq(ticketReplies.ticketId, displayId),
+        isStaff ? undefined : ne(ticketReplies.kind, "internal_note"),
+      ),
     )
     .orderBy(asc(ticketReplies.createdAt));
 
@@ -359,7 +382,8 @@ export async function listTicketReplies(displayId: string): Promise<ReplyView[]>
     ticketId: r.ticketId,
     authorId: r.authorId ?? "",
     authorName: r.authorName,
-    authorRole: r.authorRole === "admin" ? "admin" : "user",
+    // Any staff role shows as staff in the thread; "user" is the customer side.
+    authorRole: isStaffRole(normaliseRole(r.authorRole)) ? "admin" : "user",
     kind: r.kind,
     body: r.body ?? undefined,
     event: r.event ?? undefined,
@@ -381,7 +405,7 @@ export interface AdminStats {
 }
 
 export async function getAdminStats(): Promise<AdminStats> {
-  await requireAdmin();
+  const { organizationId } = await requireStaff();
 
   const [counts] = await db
     .select({
@@ -390,7 +414,8 @@ export async function getAdminStats(): Promise<AdminStats> {
       resolvedToday: sql<number>`count(*) filter (where ${tickets.resolvedAt} >= date_trunc('day', now()))::int`,
       avgFirstResponse: sql<number | null>`avg(extract(epoch from (${tickets.firstResponseAt} - ${tickets.createdAt})) / 3600)`,
     })
-    .from(tickets);
+    .from(tickets)
+    .where(eq(tickets.organizationId, organizationId));
 
   // One row per calendar day for the last 7 days, today included, so empty
   // days still show and no two days share a weekday label. Keyed by the day
@@ -399,10 +424,12 @@ export async function getAdminStats(): Promise<AdminStats> {
   const byDay = await db.execute<{ label: string; created: number; resolved: number }>(sql`
     select
       to_char(d, 'Dy') as label,
-      (select count(*)::int from ${tickets}
-        where ${tickets.createdAt} >= d and ${tickets.createdAt} < d + interval '1 day') as created,
-      (select count(*)::int from ${tickets}
-        where ${tickets.resolvedAt} >= d and ${tickets.resolvedAt} < d + interval '1 day') as resolved
+      (select count(*)::int from tickets t
+        where t.organization_id = ${organizationId}
+          and t.created_at >= d and t.created_at < d + interval '1 day') as created,
+      (select count(*)::int from tickets t
+        where t.organization_id = ${organizationId}
+          and t.resolved_at >= d and t.resolved_at < d + interval '1 day') as resolved
     from generate_series(
       date_trunc('day', now()) - interval '6 days',
       date_trunc('day', now()),
@@ -417,6 +444,7 @@ export async function getAdminStats(): Promise<AdminStats> {
       value: sql<number>`count(*)::int`,
     })
     .from(tickets)
+    .where(eq(tickets.organizationId, organizationId))
     .groupBy(tickets.category)
     .orderBy(desc(sql`count(*)`));
 
@@ -448,14 +476,15 @@ export async function getQueueCounts(): Promise<{
   unanswered: number;
   answered: number;
 }> {
-  await requireAdmin();
+  const { organizationId } = await requireStaff();
   const [row] = await db
     .select({
       open: sql<number>`count(*) filter (where ${tickets.status} in ('open','in_progress','pending','on_hold'))::int`,
       unanswered: sql<number>`count(*) filter (where ${tickets.firstResponseAt} is null and ${tickets.resolvedAt} is null)::int`,
       answered: sql<number>`count(*) filter (where ${tickets.firstResponseAt} is not null)::int`,
     })
-    .from(tickets);
+    .from(tickets)
+    .where(eq(tickets.organizationId, organizationId));
   return { open: row?.open ?? 0, unanswered: row?.unanswered ?? 0, answered: row?.answered ?? 0 };
 }
 
@@ -475,7 +504,7 @@ export async function getCustomerStats(): Promise<{
       unread: sql<number>`count(*) filter (where ${tickets.unreadForCustomer})::int`,
     })
     .from(tickets)
-    .where(eq(tickets.creatorId, actor.id));
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.creatorId, actor.id)));
   return {
     total: row?.total ?? 0,
     open: row?.open ?? 0,

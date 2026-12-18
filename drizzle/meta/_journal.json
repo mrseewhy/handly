@@ -5,43 +5,36 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794186303518,
-      "tag": "0000_init",
+      "when": 1797550258032,
+      "tag": "0000_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1794186999511,
-      "tag": "0001_mean_sleepwalker",
+      "when": 1797551907238,
+      "tag": "0001_own_suspension",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1794187747932,
-      "tag": "0002_charming_pretty_boy",
+      "when": 1797551913064,
+      "tag": "0002_drop_admin_plugin_columns",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1794214489578,
-      "tag": "0003_adorable_colleen_wing",
+      "when": 1797589085174,
+      "tag": "0003_ai_usage",
       "breakpoints": true
     },
     {
       "idx": 4,
       "version": "7",
-      "when": 1797393338256,
-      "tag": "0004_ai_suggestions",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1797544826274,
-      "tag": "0005_keep_tickets_on_account_delete",
+      "when": 1797592647029,
+      "tag": "0004_domains",
       "breakpoints": true
     }
   ]

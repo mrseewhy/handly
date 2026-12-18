@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { SERVER_ACTION_BODY_LIMIT_BYTES } from "./lib/attachments-config.ts";
 
 const nextConfig: NextConfig = {
+  // Workspaces are served on subdomains (acme.localhost:3000 in development);
+  // without this the dev server blocks their requests for dev-only assets.
+  allowedDevOrigins: ["*.localhost"],
   experimental: {
     serverActions: {
       // Ticket and reply attachments are sent through server actions, whose

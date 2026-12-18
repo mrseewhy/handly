@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, signIn, signOut, stamp } from "./helpers";
+import { createTicket, gotoReady, reloadReady, ROOT_URL, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
 
 /**
  * Notifications, contact messages and profile settings — the surfaces added
@@ -73,10 +73,11 @@ test.describe("notifications", () => {
 });
 
 test.describe("contact messages", () => {
-  test("a submitted message appears in the admin inbox and can be handled", async ({ page }) => {
+  test("the marketing contact form accepts a message, which no workspace can see", async ({ page }) => {
     const unique = `E2E message ${stamp()}`;
 
-    await page.goto("/contact");
+    // The contact form is on the marketing site, i.e. the root domain.
+    await gotoReady(page, `${ROOT_URL}/contact`);
     await page.getByLabel(/name/i).fill("E2E Sender");
     await page.getByLabel(/email/i).fill("e2e-sender@example.com");
     await page.getByLabel(/topic/i).selectOption({ index: 1 }).catch(() => {});
@@ -89,15 +90,12 @@ test.describe("contact messages", () => {
       timeout: 20_000,
     });
 
+    // Messages to Handly itself are not a workspace's business: there is no
+    // inbox for them in a workspace (they move to the super-admin console,
+    // step 7 of docs/multi-tenancy.md).
     await signIn(page, "admin");
-    await page.goto("/admin/messages");
-    await expect(page.getByText(unique)).toBeVisible();
-
-    // Marking handled should persist across a reload.
-    const row = page.locator("li", { hasText: unique });
-    await row.getByRole("button", { name: /mark handled/i }).click();
-    await page.reload();
-    await expect(page.locator("li", { hasText: unique })).toContainText(/handled/i);
+    const response = await page.goto("/admin/messages");
+    expect(response?.status()).toBe(404);
   });
 });
 
@@ -107,27 +105,27 @@ test.describe("profile & settings", () => {
     const email = `rename-${stamp()}@example.com`;
     const name = `Renamed Person ${stamp()}`;
 
-    await page.goto("/sign-up");
+    await gotoReady(page, "/sign-up");
     await page.locator("#signup-name").fill("Original Name");
     await page.locator("#signup-email").fill(email);
     await page.locator("#signup-password").fill("original-password-123");
-    await page.getByRole("button", { name: /create account/i }).click();
+    await submitSignUpForm(page.getByRole("button", { name: /create account/i }));
     await page.waitForURL((url) => !url.pathname.startsWith("/sign-up"), { timeout: 20_000 });
 
-    await page.goto("/dashboard/settings");
+    await gotoReady(page, "/dashboard/settings");
 
     const field = page.locator("#settings-name, input[name='fullName']").first();
     await field.fill(name);
     await page.getByRole("button", { name: /save/i }).first().click();
     await expect(page.getByText(/profile saved/i)).toBeVisible({ timeout: 20_000 });
 
-    await page.reload();
+    await reloadReady(page);
     await expect(page.locator("#settings-name, input[name='fullName']").first()).toHaveValue(name);
   });
 
   test("a wrong current password is refused", async ({ page }) => {
     await signIn(page, "alex");
-    await page.goto("/dashboard/settings");
+    await gotoReady(page, "/dashboard/settings");
 
     await page.locator("#settings-current").fill("not-the-right-password");
     await page.locator("#settings-new").fill("brand-new-password-123");
@@ -145,14 +143,14 @@ test.describe("profile & settings", () => {
     const original = "original-password-123";
     const next = `rotated-${stamp()}`;
 
-    await page.goto("/sign-up");
+    await gotoReady(page, "/sign-up");
     await page.locator("#signup-name").fill("Password Rotator");
     await page.locator("#signup-email").fill(email);
     await page.locator("#signup-password").fill(original);
-    await page.getByRole("button", { name: /create account|sign up/i }).click();
+    await submitSignUpForm(page.getByRole("button", { name: /create account|sign up/i }));
     await page.waitForURL((url) => !url.pathname.startsWith("/sign-up"), { timeout: 20_000 });
 
-    await page.goto("/dashboard/settings");
+    await gotoReady(page, "/dashboard/settings");
     await page.locator("#settings-current").fill(original);
     await page.locator("#settings-new").fill(next);
     await page.getByRole("button", { name: /update password/i }).click();
@@ -160,7 +158,7 @@ test.describe("profile & settings", () => {
 
     await signOut(page);
 
-    await page.goto("/sign-in");
+    await gotoReady(page, "/sign-in");
     await page.locator("#signin-email").fill(email);
     await page.locator("#signin-password").fill(next);
     await page.getByRole("button", { name: /sign in/i }).click();
@@ -169,7 +167,7 @@ test.describe("profile & settings", () => {
 
   test("an admin has a profile page of their own", async ({ page }) => {
     await signIn(page, "admin");
-    await page.goto("/admin/profile");
+    await gotoReady(page, "/admin/profile");
 
     await expect(page.locator("#settings-current")).toBeVisible();
     await expect(page.getByRole("button", { name: /update password/i })).toBeVisible();
@@ -179,7 +177,7 @@ test.describe("profile & settings", () => {
   // make this one fail for an unrelated reason.
   test("deleting an account with open tickets is refused", async ({ page }) => {
     await signIn(page, "dana");
-    await page.goto("/dashboard/settings");
+    await gotoReady(page, "/dashboard/settings");
 
     await page.getByRole("button", { name: /^delete account$/i }).click();
     await page.locator("#delete-password").fill("handly-demo-2026");

@@ -1,26 +1,37 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
 import { getActor } from "@/lib/data/dal/session";
+import { landingPathFor, normaliseRole } from "@/lib/roles";
+import { BOT_CHECK_FAILED, passesBotCheck } from "@/lib/turnstile/server";
+import { getWorkspaceAuth } from "@/lib/data/dal/tenant";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export type AuthResult =
-  | { ok: true; role?: "customer" | "admin" }
+  | { ok: true; landing?: "/admin" | "/dashboard" }
   | { ok: false; error: string };
+
+const WORKSPACE_UNAVAILABLE: AuthResult = {
+  ok: false,
+  error: "This workspace is not available.",
+};
+
 
 /** Where to land after signing in, by role. */
 export async function landingPathForCurrentUser(): Promise<string> {
   const actor = await getActor();
   if (!actor) return "/sign-in";
-  return actor.role === "admin" ? "/admin" : "/dashboard";
+  return landingPathFor(actor.role);
 }
 
 export async function signInAction(input: {
   email: string;
   password: string;
 }): Promise<AuthResult> {
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
+
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!email || !input.password) {
     return { ok: false, error: "Enter your email and password." };
@@ -32,27 +43,37 @@ export async function signInAction(input: {
     return { ok: false, error: "Too many sign-in attempts. Wait a few minutes and try again." };
   }
 
+  let role: string | null | undefined;
   try {
-    await auth.api.signInEmail({
+    const result = await auth.api.signInEmail({
       body: { email, password: input.password },
       headers: await headers(),
     });
+    role = (result.user as { role?: string | null }).role;
   } catch {
     // Deliberately vague: do not reveal whether the email exists.
     return { ok: false, error: "That email and password combination is not valid." };
   }
 
-  // The client needs the role to pick a landing page: sending an admin to
-  // /dashboard means landing in the customer area before being redirected.
-  const actor = await getActor();
-  return { ok: true, role: actor?.role ?? "customer" };
+  // The client needs the landing page: sending staff to /dashboard means
+  // landing in the customer area before being redirected. Taken from the
+  // sign-in result, not getActor(): that would read the *incoming* cookie,
+  // and if it belonged to a deleted or expired session Better Auth would
+  // clear the session cookie in this same response, undoing the sign-in.
+  return { ok: true, landing: landingPathFor(normaliseRole(role)) };
 }
 
 export async function signUpAction(input: {
   name: string;
   email: string;
   password: string;
+  /** Cloudflare Turnstile token from the sign-up form's widget. */
+  turnstileToken: string;
 }): Promise<AuthResult> {
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
+
   const name = input.name?.trim() ?? "";
   const email = input.email?.trim().toLowerCase() ?? "";
 
@@ -70,9 +91,15 @@ export async function signUpAction(input: {
     return { ok: false, error: "Too many sign-up attempts. Try again later." };
   }
 
+  // Bots are stopped before any account is created.
+  if (!(await passesBotCheck(input.turnstileToken, "signup"))) {
+    return { ok: false, error: BOT_CHECK_FAILED };
+  }
+
   try {
     await auth.api.signUpEmail({
-      body: { name, email, password: input.password },
+      // Where the confirmation link (emailed on sign-up) lands once used.
+      body: { name, email, password: input.password, callbackURL: "/dashboard?verified=1" },
       headers: await headers(),
     });
   } catch (error) {
@@ -86,9 +113,15 @@ export async function signUpAction(input: {
   return { ok: true };
 }
 
+/**
+ * Ends the session. Does not redirect: on a workspace host, a server-action
+ * redirect is rendered by Next inside the action's response, which skips
+ * proxy.ts's rewrite to /t/<slug>/… and would render the root domain's page
+ * for that path. The caller navigates instead (see the sidebar's sign-out).
+ */
 export async function signOutAction(): Promise<void> {
-  await auth.api.signOut({ headers: await headers() });
-  redirect("/sign-in");
+  const auth = await getWorkspaceAuth();
+  if (auth) await auth.api.signOut({ headers: await headers() });
 }
 
 /**
@@ -99,6 +132,10 @@ export async function signOutAction(): Promise<void> {
 export async function requestPasswordResetAction(input: {
   email: string;
 }): Promise<AuthResult> {
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
+
   const email = input.email?.trim().toLowerCase() ?? "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, error: "Enter a valid email address." };
@@ -111,8 +148,10 @@ export async function requestPasswordResetAction(input: {
   }
 
   try {
+    // The headers carry the host, so the link points at this workspace.
     await auth.api.requestPasswordReset({
       body: { email, redirectTo: "/reset-password" },
+      headers: await headers(),
     });
   } catch {
     // Ignore: never reveal whether the address exists.
@@ -131,6 +170,10 @@ export async function resetPasswordAction(input: {
   token: string;
   password: string;
 }): Promise<AuthResult> {
+  // Accounts live in a workspace: no auth instance outside an active one.
+  const auth = await getWorkspaceAuth();
+  if (!auth) return WORKSPACE_UNAVAILABLE;
+
   const token = input.token?.trim() ?? "";
   if (!token) return { ok: false, error: "This reset link is invalid." };
   if (input.password.length < 12) {
@@ -140,6 +183,7 @@ export async function resetPasswordAction(input: {
   try {
     await auth.api.resetPassword({
       body: { newPassword: input.password, token },
+      headers: await headers(),
     });
   } catch {
     return {
@@ -148,5 +192,31 @@ export async function resetPasswordAction(input: {
     };
   }
 
+  return { ok: true };
+}
+
+/**
+ * Sends (another) email-confirmation link to the signed-in person. Used by
+ * the "confirm your email" banner. Rate limited per account.
+ */
+export async function resendVerificationEmail(): Promise<AuthResult> {
+  const actor = await getActor();
+  const auth = await getWorkspaceAuth();
+  if (!actor || !auth) return { ok: false, error: "You must be signed in." };
+  if (actor.emailVerified) return { ok: true };
+
+  const limit = rateLimit(`verify-email:${actor.organizationId}:${actor.id}`, { limit: 3, windowMs: 15 * 60_000 });
+  if (!limit.ok) {
+    return { ok: false, error: `We just sent one. Try again in ${Math.ceil(limit.retryAfter / 60)} min.` };
+  }
+
+  try {
+    await auth.api.sendVerificationEmail({
+      body: { email: actor.email, callbackURL: `${landingPathFor(actor.role)}?verified=1` },
+      headers: await headers(),
+    });
+  } catch {
+    return { ok: false, error: "We could not send the email. Try again in a moment." };
+  }
   return { ok: true };
 }

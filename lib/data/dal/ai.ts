@@ -5,9 +5,15 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { aiSuggestions, ticketReplies, tickets } from "@/lib/db/schema";
-import { prepareExamples, searchTerms, type PastTicket } from "@/lib/ai/guardrails";
+import { findSimilarResolved as findSimilarResolvedIn } from "@/lib/ai/similar-tickets";
+import {
+  getAiUsageToday as getAiUsageTodayIn,
+  reserveAiCall as reserveAiCallIn,
+  type AiCallKind,
+  type AiUsageToday,
+} from "@/lib/ai/usage";
+import { requireStaff } from "@/lib/data/dal/session";
 import type { CheckedDraft, TriageSuggestion } from "@/lib/ai/guardrails";
-import type { DraftExample } from "@/lib/ai/prompts";
 import { PROMPT_VERSION } from "@/lib/ai/prompts";
 
 /* ------------------------------------------------------------------ */
@@ -23,14 +29,29 @@ export interface TriageView {
   createdAt: string;
 }
 
-/** Latest triage suggestion for a ticket. Callers must already be admins. */
-export async function getLatestTriage(ticketId: string): Promise<TriageView | null> {
+/*
+ * Every function here takes the workspace explicitly and filters on it. They
+ * are called from staff-only server actions (with the actor's workspace) and
+ * from the background triage job (with the ticket's workspace).
+ */
+
+/** Latest triage suggestion for a ticket. Callers must already be staff. */
+export async function getLatestTriage(
+  organizationId: string,
+  ticketId: string,
+): Promise<TriageView | null> {
   let row;
   try {
     [row] = await db
       .select()
       .from(aiSuggestions)
-      .where(and(eq(aiSuggestions.ticketId, ticketId), eq(aiSuggestions.kind, "triage")))
+      .where(
+        and(
+          eq(aiSuggestions.organizationId, organizationId),
+          eq(aiSuggestions.ticketId, ticketId),
+          eq(aiSuggestions.kind, "triage"),
+        ),
+      )
       .orderBy(desc(aiSuggestions.createdAt))
       .limit(1);
   } catch (error) {
@@ -54,6 +75,7 @@ export async function getLatestTriage(ticketId: string): Promise<TriageView | nu
 /* ------------------------------------------------------------------ */
 
 export async function saveSuggestion(input: {
+  organizationId: string;
   ticketId: string;
   kind: "triage" | "draft";
   payload?: TriageSuggestion | CheckedDraft;
@@ -64,6 +86,7 @@ export async function saveSuggestion(input: {
   const id = randomUUID();
   await db.insert(aiSuggestions).values({
     id,
+    organizationId: input.organizationId,
     ticketId: input.ticketId,
     kind: input.kind,
     status: input.error ? "failed" : "pending",
@@ -77,6 +100,7 @@ export async function saveSuggestion(input: {
 }
 
 export async function decideSuggestion(
+  organizationId: string,
   id: string,
   status: "applied" | "dismissed",
   actorId: string,
@@ -95,11 +119,21 @@ export async function decideSuggestion(
           }
         : {}),
     })
-    .where(and(eq(aiSuggestions.id, id), eq(aiSuggestions.status, "pending")));
+    .where(
+      and(
+        eq(aiSuggestions.organizationId, organizationId),
+        eq(aiSuggestions.id, id),
+        eq(aiSuggestions.status, "pending"),
+      ),
+    );
 }
 
-export async function getSuggestion(id: string) {
-  const [row] = await db.select().from(aiSuggestions).where(eq(aiSuggestions.id, id)).limit(1);
+export async function getSuggestion(organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(aiSuggestions)
+    .where(and(eq(aiSuggestions.organizationId, organizationId), eq(aiSuggestions.id, id)))
+    .limit(1);
   return row ?? null;
 }
 
@@ -107,7 +141,7 @@ export async function getSuggestion(id: string) {
 /* Inputs for the model                                                */
 /* ------------------------------------------------------------------ */
 
-export async function getTicketForAi(ticketId: string) {
+export async function getTicketForAi(organizationId: string, ticketId: string) {
   const [ticket] = await db
     .select({
       id: tickets.id,
@@ -119,7 +153,7 @@ export async function getTicketForAi(ticketId: string) {
       creatorEmail: tickets.creatorEmail,
     })
     .from(tickets)
-    .where(eq(tickets.id, ticketId))
+    .where(and(eq(tickets.organizationId, organizationId), eq(tickets.id, ticketId)))
     .limit(1);
   return ticket ?? null;
 }
@@ -128,12 +162,13 @@ export async function getTicketForAi(ticketId: string) {
  * The customer-visible thread. Internal notes are left out on purpose: a draft
  * is written for the customer, so staff-only content must never be its source.
  */
-export async function getPublicThread(ticketId: string) {
+export async function getPublicThread(organizationId: string, ticketId: string) {
   const rows = await db
     .select({ kind: ticketReplies.kind, body: ticketReplies.body })
     .from(ticketReplies)
     .where(
       and(
+        eq(ticketReplies.organizationId, organizationId),
         eq(ticketReplies.ticketId, ticketId),
         inArray(ticketReplies.kind, ["customer", "agent"]),
       ),
@@ -145,90 +180,32 @@ export async function getPublicThread(ticketId: string) {
     .map((r) => ({ from: r.kind, body: r.body.slice(0, 4_000) }));
 }
 
-export interface SimilarTickets {
-  examples: DraftExample[];
-  /** Names on those tickets, so the draft can be checked for leaks. */
-  names: string[];
-}
+export type { SimilarTickets } from "@/lib/ai/similar-tickets";
 
-/**
- * Finds up to `limit` resolved tickets that look like this one and have an
- * agent answer, using Postgres full-text search (GIN index tickets_search_idx).
- *
- * Full-text search rather than embeddings: support tickets share vocabulary
- * ("invoice", "reset link", "export"), the data already lives in Postgres, and
- * it needs no second provider or vector store. Everything returned is redacted,
- * because these tickets belong to other customers.
- */
-export async function findSimilarResolved(
+/** Similar resolved tickets in this workspace (see lib/ai/similar-tickets.ts). */
+export function findSimilarResolved(
+  organizationId: string,
   ticket: { id: string; subject: string; description: string },
   limit = 3,
-): Promise<SimilarTickets> {
-  const terms = searchTerms(`${ticket.subject} ${ticket.description}`);
-  if (!terms) return { examples: [], names: [] };
+) {
+  return findSimilarResolvedIn(db, organizationId, ticket, limit);
+}
 
-  const doc = sql`to_tsvector('english', ${tickets.subject} || ' ' || ${tickets.description})`;
-  const query = sql`to_tsquery('english', ${terms})`;
+/* ------------------------------------------------------------------ */
+/* Usage (see lib/ai/usage.ts)                                         */
+/* ------------------------------------------------------------------ */
 
-  const matches = await db
-    .select({
-      id: tickets.id,
-      subject: tickets.subject,
-      description: tickets.description,
-      creatorName: tickets.creatorName,
-      rank: sql<number>`ts_rank(${doc}, ${query})`,
-    })
-    .from(tickets)
-    .where(
-      and(
-        inArray(tickets.status, ["resolved", "closed"]),
-        sql`${tickets.id} <> ${ticket.id}`,
-        sql`${doc} @@ ${query}`,
-      ),
-    )
-    .orderBy(desc(sql`ts_rank(${doc}, ${query})`))
-    .limit(limit * 2);
+/** Message shown when a workspace has used today's AI allowance. */
+export const AI_LIMIT_REACHED =
+  "This workspace has used today's AI allowance. It resets at midnight UTC.";
 
-  if (matches.length === 0) return { examples: [], names: [] };
+/** Takes one slot of the workspace's daily AI allowance; false when it is used up. */
+export function reserveAiCall(organizationId: string, kind: AiCallKind): Promise<boolean> {
+  return reserveAiCallIn(db, organizationId, kind);
+}
 
-  // The most recent public agent answer on each match; internal notes excluded.
-  const answers = await db
-    .select({
-      ticketId: ticketReplies.ticketId,
-      body: ticketReplies.body,
-      authorName: ticketReplies.authorName,
-      createdAt: ticketReplies.createdAt,
-    })
-    .from(ticketReplies)
-    .where(
-      and(
-        inArray(
-          ticketReplies.ticketId,
-          matches.map((m) => m.id),
-        ),
-        eq(ticketReplies.kind, "agent"),
-      ),
-    )
-    .orderBy(desc(ticketReplies.createdAt));
-
-  const latest = new Map<string, string>();
-  for (const a of answers) {
-    if (a.body?.trim() && !latest.has(a.ticketId)) latest.set(a.ticketId, a.body);
-  }
-
-  const rows: PastTicket[] = [];
-  for (const m of matches) {
-    const answer = latest.get(m.id);
-    if (!answer) continue;
-    rows.push({
-      id: m.id,
-      subject: m.subject,
-      description: m.description,
-      answer,
-      customerName: m.creatorName,
-    });
-    if (rows.length === limit) break;
-  }
-
-  return prepareExamples(rows);
+/** Today's AI usage for the signed-in staff member's workspace. */
+export async function getAiUsageToday(): Promise<AiUsageToday> {
+  const { organizationId } = await requireStaff();
+  return getAiUsageTodayIn(db, organizationId);
 }

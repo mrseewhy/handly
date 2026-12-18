@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoReady, ROOT_URL } from "./helpers";
 
 /**
  * Guards against console-level regressions that assertions on text would miss.
@@ -18,7 +19,18 @@ function isRealError(text: string): boolean {
   return !IGNORABLE.some((re) => re.test(text));
 }
 
-const PUBLIC_PATHS = ["/", "/sign-in", "/sign-up", "/pricing", "/contact", "/reset-password?token=x"];
+const PUBLIC_PATHS = [
+  // Root domain
+  `${ROOT_URL}/`,
+  `${ROOT_URL}/sign-in`,
+  `${ROOT_URL}/pricing`,
+  `${ROOT_URL}/contact`,
+  // Workspace (baseURL)
+  "/sign-in",
+  "/sign-up",
+  `${ROOT_URL}/register`,
+  "/reset-password?token=x",
+];
 
 test.describe("no console errors", () => {
   for (const path of PUBLIC_PATHS) {
@@ -31,7 +43,10 @@ test.describe("no console errors", () => {
         if (isRealError(err.message)) errors.push(`pageerror: ${err.message}`);
       });
 
-      await page.goto(path, { waitUntil: "networkidle" });
+      // Not "networkidle": pages with the Turnstile widget keep a connection
+      // open. Wait for React, then give late scripts a moment to run.
+      await gotoReady(page, path);
+      await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
 
       // Nested anchors are invalid HTML and the usual source of hydration errors.
       const nested = await page.locator("a a").count();
@@ -56,7 +71,7 @@ test.describe("no console errors", () => {
     await page.getByRole("button", { name: /sign in/i }).click();
     await page.waitForURL(/\/admin$/, { timeout: 20_000 });
 
-    for (const path of ["/admin", "/admin/tickets", "/admin/messages", "/admin/notifications"]) {
+    for (const path of ["/admin", "/admin/tickets", "/admin/admins", "/admin/notifications"]) {
       await page.goto(path, { waitUntil: "networkidle" });
       expect(await page.locator("a a").count(), `nested anchors on ${path}`).toBe(0);
     }

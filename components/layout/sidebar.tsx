@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BadgeCheck,
   Bell,
+  Globe,
   History,
   LifeBuoy,
   LogOut,
@@ -14,12 +15,12 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { Mail } from "lucide-react";
 import { signOutAction } from "@/lib/data/actions/auth";
 import type { SessionUser } from "@/lib/view-types";
 import { Avatar } from "@/components/ui/avatar";
 import { Logo } from "@/components/ui/logo";
-import type { PersonRole } from "@/lib/view-types";
+import type { ShellArea } from "@/lib/view-types";
+import { canManagePeople, roleLabel } from "@/lib/roles";
 
 interface NavItem {
   href: string;
@@ -35,9 +36,9 @@ interface NavSection {
 }
 
 function useNavSections(
-  role: PersonRole,
+  role: ShellArea,
   unansweredCount: number,
-  unhandledMessages: number,
+  managesPeople: boolean,
 ): NavSection[] {
   const user: NavSection[] = [
     {
@@ -71,9 +72,14 @@ function useNavSections(
     {
       title: "Manage",
       items: [
-        { href: "/admin/messages", label: "Messages", icon: Mail, count: unhandledMessages || undefined, countTone: "danger" },
-        { href: "/admin/admins", label: "Admins", icon: LifeBuoy },
-        { href: "/admin/users", label: "Users", icon: Settings },
+        // Owners and admins manage people; agents work the queue.
+        ...(managesPeople
+          ? [
+              { href: "/admin/admins", label: "Team", icon: LifeBuoy },
+              { href: "/admin/users", label: "Users", icon: Settings },
+              { href: "/admin/domain", label: "Custom domain", icon: Globe },
+            ]
+          : []),
         { href: "/admin/activity", label: "Activity log", icon: MessageSquareText },
       ],
     },
@@ -112,7 +118,7 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       {item.count !== undefined && (
         <span
           className={cn(
-            "ml-auto rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums",
+            "ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold",
             item.countTone === "danger"
               ? "bg-danger-subtle text-danger"
               : "bg-surface-muted text-muted-foreground",
@@ -128,20 +134,20 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
 function SidebarNav({
   role,
   unansweredCount,
-  unhandledMessages,
+  managesPeople,
   onNavigate,
 }: {
-  role: PersonRole;
+  role: ShellArea;
   unansweredCount: number;
-  unhandledMessages: number;
+  managesPeople: boolean;
   onNavigate?: () => void;
 }) {
-  const sections = useNavSections(role, unansweredCount, unhandledMessages);
+  const sections = useNavSections(role, unansweredCount, managesPeople);
   return (
     <nav aria-label="Primary" className="flex-1 space-y-6 overflow-y-auto p-3">
       {sections.map((section) => (
         <div key={section.title}>
-          <p className="px-3 pb-2 text-xs font-medium uppercase tracking-wide text-subtle-foreground">
+          <p className="px-3 pb-1.5 text-[13px] font-semibold text-subtle-foreground">
             {section.title}
           </p>
           <div className="space-y-0.5">
@@ -156,6 +162,7 @@ function SidebarNav({
 }
 
 function UserCard({ person }: { person: SessionUser }) {
+  const router = useRouter();
   return (
     <div className="border-t border-border p-3">
       <div className="flex items-center gap-3 rounded-md px-1 py-1.5">
@@ -163,10 +170,20 @@ function UserCard({ person }: { person: SessionUser }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{person.name}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {person.role === "admin" ? "Support admin" : person.email}
+            {person.role === "customer" ? person.email : roleLabel(person.role)}
           </p>
         </div>
-        <form action={signOutAction}>
+        {/* Navigate in the browser after signing out: a browser request goes
+            through proxy.ts, so the workspace's sign-in page renders (a
+            server-action redirect would render the root's). refresh() drops
+            server data cached for the old session. */}
+        <form
+          action={async () => {
+            await signOutAction();
+            router.replace("/sign-in");
+            router.refresh();
+          }}
+        >
           <button
             type="submit"
             aria-label="Sign out"
@@ -185,14 +202,12 @@ export function DashboardSidebar({
   role,
   user,
   unansweredCount,
-  unhandledMessages,
   mobileOpen,
   onCloseMobile,
 }: {
-  role: PersonRole;
+  role: ShellArea;
   user: SessionUser;
   unansweredCount: number;
-  unhandledMessages: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }) {
@@ -206,7 +221,7 @@ export function DashboardSidebar({
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo href={homeHref} />
         </div>
-        <SidebarNav role={role} unansweredCount={unansweredCount} unhandledMessages={unhandledMessages} />
+        <SidebarNav role={role} unansweredCount={unansweredCount} managesPeople={canManagePeople(person.role)} />
         <UserCard person={person} />
       </aside>
 
@@ -236,7 +251,7 @@ export function DashboardSidebar({
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
-            <SidebarNav role={role} unansweredCount={unansweredCount} unhandledMessages={unhandledMessages} onNavigate={onCloseMobile} />
+            <SidebarNav role={role} unansweredCount={unansweredCount} managesPeople={canManagePeople(person.role)} onNavigate={onCloseMobile} />
             <UserCard person={person} />
           </aside>
         </div>

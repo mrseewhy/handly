@@ -2,6 +2,7 @@ import "server-only";
 
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { sslFor } from "@/lib/db/ssl";
 import * as schema from "@/lib/db/schema";
 
 /**
@@ -35,9 +36,7 @@ function createPool(): Pool {
     connectionString,
     // Neon (and most managed Postgres) terminate TLS with a cert chain that is
     // not in the local trust store; the connection is still encrypted.
-    ssl: connectionString.includes("sslmode=disable")
-      ? false
-      : { rejectUnauthorized: false },
+    ssl: sslFor(connectionString),
     max: 10,
   });
 }

@@ -19,7 +19,17 @@ const formRules = {
   password: rules.required("Enter your password."),
 };
 
-export function SignInForm({ next }: { next?: string | null }) {
+export function SignInForm({
+  next,
+  workspace,
+  notice,
+}: {
+  next?: string | null;
+  /** The organisation's name, from the subdomain this form is served on. */
+  workspace: string;
+  /** An informational message to show above the form. */
+  notice?: string;
+}) {
   const { toast } = useToast();
   const { values, errors, setValue, touchAll, isValid } = useFormFields({
     rules: formRules,
@@ -48,10 +58,9 @@ export function SignInForm({ next }: { next?: string | null }) {
 
       toast({ tone: "success", title: "Signed in", description: "Welcome back." });
       // Honour `next` (set by proxy.ts when it bounced an anonymous visit),
-      // otherwise land on the area that matches the role. Sending an admin to
+      // otherwise land on the area that matches the role. Sending staff to
       // /dashboard made them pass through the customer shell first.
-      const fallback = result.role === "admin" ? "/admin" : "/dashboard";
-      router.replace(next ?? fallback);
+      router.replace(next ?? result.landing ?? "/dashboard");
       router.refresh();
     });
   }
@@ -77,15 +86,24 @@ export function SignInForm({ next }: { next?: string | null }) {
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-sm">
           <div className="mb-6 text-center">
-            <h1 className="text-3xl font-semibold tracking-tight">Welcome back</h1>
+            <h1 className="app-title text-3xl">Welcome back</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Sign in to your Handly workspace.
+              Sign in to {workspace} on Handly.
             </p>
           </div>
 
+          {notice && (
+            <p role="status" className="mb-4 rounded-md bg-surface-muted px-3 py-2 text-center text-sm text-muted-foreground">
+              {notice}
+            </p>
+          )}
+
           <Card>
             <CardContent className="p-6">
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {/* method="post": if this is submitted before React hydrates, the
+                  browser falls back to a native submit, which as GET would
+                  put the password in the URL, history and server logs. */}
+              <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="signin-email">Email</Label>
                   <Input
@@ -164,7 +182,7 @@ export function SignInForm({ next }: { next?: string | null }) {
           </Card>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            New to Handly?{" "}
+            New here?{" "}
             <Link href="/sign-up" className="font-medium text-primary hover:underline underline-offset-4">
               Create an account
             </Link>

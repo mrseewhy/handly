@@ -1,6 +1,7 @@
 /**
- * Seeds a demo workspace: one admin, two customers, tickets with threads,
- * an activity log, and notifications.
+ * Seeds two demo workspaces (Acme and Globex), each with an owner, an agent,
+ * customers, tickets with threads, an activity log and notifications, plus a
+ * suspended workspace (Initech).
  *
  * Run with: npm run db:seed
  *
@@ -10,10 +11,13 @@ import "dotenv/config";
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import { sslFor } from "../lib/db/ssl.ts";
 
 const DEMO_PASSWORD = "handly-demo-2026";
 
 const ADMIN_ID = "usr_admin_maya";
+const AGENT_ID = "usr_agent_sam";
+const PLATFORM_ADMIN_ID = "usr_platform_pat";
 const CUSTOMER_ID = "usr_customer_alex";
 const OTHER_CUSTOMER_ID = "usr_customer_dana";
 
@@ -30,15 +34,45 @@ function slaDeadline(createdAt: Date, priority: string): Date {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslFor(process.env.DATABASE_URL),
 });
+
+/**
+ * Tenants. Acme and Globex each have their own team, customers and tickets;
+ * some Globex ticket numbers deliberately match Acme's (HND-1042 exists in
+ * both), and alex@brightpath.io has a separate account in each, so isolation
+ * is exercised where ids and emails collide. Initech shows the "workspace
+ * suspended" page.
+ */
+const ACME = "org_acme";
+const GLOBEX = "org_globex";
+
+const organizations = [
+  { id: ACME, slug: "acme", name: "Acme", status: "active", suspendedAt: null, suspendedReason: null },
+  { id: GLOBEX, slug: "globex", name: "Globex", status: "active", suspendedAt: null, suspendedReason: null },
+  {
+    id: "org_initech",
+    slug: "initech",
+    name: "Initech",
+    status: "suspended",
+    suspendedAt: hoursAgo(48),
+    suspendedReason: "Demo of a suspended workspace.",
+  },
+];
 
 const users = [
   {
     id: ADMIN_ID,
     name: "Maya Lindqvist",
     email: "admin@handly.app",
-    role: "admin",
+    // The workspace owner. Signs in as "admin" in the e2e helpers.
+    role: "owner",
+  },
+  {
+    id: AGENT_ID,
+    name: "Sam Okafor",
+    email: "agent@handly.app",
+    role: "agent",
   },
   {
     id: CUSTOMER_ID,
@@ -164,7 +198,7 @@ interface SeedReply {
   kind: "customer" | "agent" | "internal_note" | "system";
   authorId: string | null;
   authorName: string;
-  authorRole: "user" | "admin" | "customer";
+  authorRole: "user" | "owner" | "admin" | "agent" | "customer";
   body?: string;
   event?: string;
   at: Date;
@@ -290,6 +324,249 @@ const activity = [
   { kind: "auth", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "signed in", target: "web app", href: null, at: hoursAgo(12) },
 ];
 
+/* ------------------------------------------------------------------ */
+/* Globex: a second workspace with its own people and tickets          */
+/* ------------------------------------------------------------------ */
+
+const GLOBEX_OWNER_ID = "usr_globex_owner_grace";
+const GLOBEX_AGENT_ID = "usr_globex_agent_leo";
+const GLOBEX_ALEX_ID = "usr_globex_customer_alex";
+const GLOBEX_PRIYA_ID = "usr_globex_customer_priya";
+
+const globexUsers: SeedUser[] = [
+  { id: GLOBEX_OWNER_ID, name: "Grace Obi", email: "grace@globex.test", role: "owner" },
+  { id: GLOBEX_AGENT_ID, name: "Leo Park", email: "leo@globex.test", role: "agent" },
+  // Same email as Acme's Alex, but a separate account in this workspace.
+  { id: GLOBEX_ALEX_ID, name: "Alex Rivera (Globex)", email: "alex@brightpath.io", role: "customer" },
+  { id: GLOBEX_PRIYA_ID, name: "Priya Nair", email: "priya@example.com", role: "customer" },
+];
+
+const globexTickets: SeedTicket[] = [
+  {
+    // Same display id as an Acme ticket on purpose.
+    id: "HND-1042",
+    number: 1042,
+    subject: "Globex: shipment tracking page shows the wrong warehouse",
+    description:
+      "Our tracking page lists every parcel as leaving the Leeds warehouse, but they ship from Rotterdam.",
+    status: "open",
+    priority: "medium",
+    category: "bug",
+    creatorId: GLOBEX_PRIYA_ID,
+    creatorName: "Priya Nair",
+    creatorEmail: "priya@example.com",
+    assigneeId: GLOBEX_AGENT_ID,
+    createdAt: hoursAgo(6),
+    updatedAt: hoursAgo(6),
+    firstResponseAt: null,
+    resolvedAt: null,
+    preview: "Our tracking page lists every parcel as leaving the Leeds warehouse…",
+    unreadForCustomer: false,
+    unreadForAdmin: true,
+  },
+  {
+    id: "HND-2",
+    number: 2,
+    subject: "Globex: password reset email never arrives",
+    description:
+      "I requested a password reset three times and no email arrived, not even in spam. I am locked out.",
+    status: "resolved",
+    priority: "high",
+    category: "account",
+    creatorId: GLOBEX_ALEX_ID,
+    creatorName: "Alex Rivera (Globex)",
+    creatorEmail: "alex@brightpath.io",
+    assigneeId: GLOBEX_OWNER_ID,
+    createdAt: hoursAgo(90),
+    updatedAt: hoursAgo(70),
+    firstResponseAt: hoursAgo(85),
+    resolvedAt: hoursAgo(70),
+    preview: "Our mail provider was blocking the reset domain; it is fixed now.",
+    unreadForCustomer: false,
+    unreadForAdmin: false,
+  },
+  {
+    id: "HND-1",
+    number: 1,
+    subject: "Globex: export orders to CSV",
+    description: "Is there a way to export all of last month's orders to a CSV file for accounting?",
+    status: "pending",
+    priority: "low",
+    category: "feature_request",
+    creatorId: GLOBEX_PRIYA_ID,
+    creatorName: "Priya Nair",
+    creatorEmail: "priya@example.com",
+    assigneeId: null,
+    createdAt: hoursAgo(120),
+    updatedAt: hoursAgo(100),
+    firstResponseAt: hoursAgo(100),
+    resolvedAt: null,
+    preview: "Not yet, but it is on the roadmap. We will update this ticket.",
+    unreadForCustomer: true,
+    unreadForAdmin: false,
+  },
+];
+
+const globexThreads: Record<string, SeedReply[]> = {
+  "HND-1042": [
+    {
+      kind: "customer",
+      authorId: GLOBEX_PRIYA_ID,
+      authorName: "Priya Nair",
+      authorRole: "customer",
+      body: "Our tracking page lists every parcel as leaving the Leeds warehouse, but they ship from Rotterdam.",
+      at: hoursAgo(6),
+    },
+  ],
+  "HND-2": [
+    {
+      kind: "customer",
+      authorId: GLOBEX_ALEX_ID,
+      authorName: "Alex Rivera (Globex)",
+      authorRole: "customer",
+      body: "I requested a password reset three times and no email arrived, not even in spam. I am locked out.",
+      at: hoursAgo(90),
+    },
+    {
+      kind: "agent",
+      authorId: GLOBEX_OWNER_ID,
+      authorName: "Grace Obi",
+      authorRole: "owner",
+      body: "Our mail provider was blocking the reset domain; it is fixed now. Please request a new reset link and it will arrive within a minute.",
+      at: hoursAgo(85),
+    },
+    {
+      kind: "internal_note",
+      authorId: GLOBEX_OWNER_ID,
+      authorName: "Grace Obi",
+      authorRole: "owner",
+      body: "GLOBEX-INTERNAL: allow-listed the reset domain with the mail provider.",
+      at: hoursAgo(84),
+    },
+  ],
+  "HND-1": [
+    {
+      kind: "customer",
+      authorId: GLOBEX_PRIYA_ID,
+      authorName: "Priya Nair",
+      authorRole: "customer",
+      body: "Is there a way to export all of last month's orders to a CSV file for accounting?",
+      at: hoursAgo(120),
+    },
+    {
+      kind: "agent",
+      authorId: GLOBEX_AGENT_ID,
+      authorName: "Leo Park",
+      authorRole: "agent",
+      body: "Not yet, but it is on the roadmap. We will update this ticket.",
+      at: hoursAgo(100),
+    },
+  ],
+};
+
+const globexActivity: SeedActivity[] = [
+  { kind: "ticket_created", actor: "Priya Nair", actorId: GLOBEX_PRIYA_ID, action: "created ticket", target: "HND-1042 · Globex: shipment tracking page shows the wrong warehouse", href: "/admin/tickets/HND-1042", at: hoursAgo(6) },
+  { kind: "reply", actor: "Grace Obi", actorId: GLOBEX_OWNER_ID, action: "replied to", target: "HND-2 · Globex: password reset email never arrives", href: "/admin/tickets/HND-2", at: hoursAgo(85) },
+];
+
+const globexNotifications: SeedNotification[] = [
+  { userId: GLOBEX_AGENT_ID, title: "You were assigned HND-1042", body: "Grace Obi assigned this ticket to you.", href: "/admin/tickets/HND-1042", tone: "info", read: false, at: hoursAgo(6) },
+  { userId: GLOBEX_PRIYA_ID, title: "New reply on HND-1", body: "Leo Park replied to your ticket.", href: "/dashboard/tickets/HND-1", tone: "info", read: false, at: hoursAgo(100) },
+];
+
+const acmeNotifications: SeedNotification[] = [
+  { userId: CUSTOMER_ID, title: "New reply on HND-1042", body: "Maya Lindqvist replied to your billing question.", href: "/dashboard/tickets/HND-1042", tone: "info", read: false, at: hoursAgo(18) },
+  { userId: CUSTOMER_ID, title: "HND-1031 was resolved", body: "Your workspace email change is complete.", href: "/dashboard/tickets/HND-1031", tone: "success", read: true, at: hoursAgo(60) },
+  { userId: CUSTOMER_ID, title: "SLA at risk on HND-1044", body: "An urgent ticket is close to breaching its SLA.", href: "/dashboard/tickets/HND-1044", tone: "warning", read: false, at: hoursAgo(1) },
+  { userId: ADMIN_ID, title: "1 ticket needs a first reply", body: "The unanswered queue has an urgent ticket.", href: "/admin/tickets/unanswered", tone: "danger", read: false, at: hoursAgo(1) },
+  { userId: ADMIN_ID, title: "Daily summary ready", body: "5 tickets created, 2 resolved in the last 24 hours.", href: "/admin", tone: "info", read: true, at: hoursAgo(12) },
+];
+
+type SeedUser = { id: string; name: string; email: string; role: string };
+type SeedTicket = (typeof tickets)[number];
+type SeedActivity = (typeof activity)[number];
+type SeedNotification = {
+  userId: string;
+  title: string;
+  body: string;
+  href: string;
+  tone: string;
+  read: boolean;
+  at: Date;
+};
+
+/** Inserts one workspace's users, tickets, threads, activity and notifications. */
+async function insertWorkspace(
+  client: import("pg").PoolClient,
+  orgId: string,
+  passwordHash: string,
+  data: {
+    users: SeedUser[];
+    tickets: SeedTicket[];
+    threads: Record<string, SeedReply[]>;
+    activity: SeedActivity[];
+    notifications: SeedNotification[];
+  },
+) {
+  for (const u of data.users) {
+    await client.query(
+      `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,true,$5,$6,$6)`,
+      [u.id, orgId, u.name, u.email, u.role, hoursAgo(2000)],
+    );
+    await client.query(
+      `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+       VALUES ($1,$2,'credential',$3,$4,$5,$5)`,
+      [randomUUID(), u.id, u.id, passwordHash, hoursAgo(2000)],
+    );
+  }
+
+  for (const t of data.tickets) {
+    await client.query(
+      `INSERT INTO tickets
+        (organization_id, id, number, subject, description, status, priority, category,
+         creator_id, creator_name, creator_email, assignee_id,
+         created_at, updated_at, first_response_at, resolved_at, sla_deadline,
+         preview, unread_for_customer, unread_for_admin)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+      [
+        orgId, t.id, t.number, t.subject, t.description, t.status, t.priority, t.category,
+        t.creatorId, t.creatorName, t.creatorEmail, t.assigneeId,
+        t.createdAt, t.updatedAt, t.firstResponseAt, t.resolvedAt,
+        slaDeadline(t.createdAt, t.priority),
+        t.preview, t.unreadForCustomer, t.unreadForAdmin,
+      ],
+    );
+  }
+
+  for (const [ticketId, replies] of Object.entries(data.threads)) {
+    for (const r of replies) {
+      await client.query(
+        `INSERT INTO ticket_replies
+          (id, organization_id, ticket_id, author_id, author_name, author_role, kind, body, event, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [randomUUID(), orgId, ticketId, r.authorId, r.authorName, r.authorRole, r.kind, r.body ?? null, r.event ?? null, r.at],
+      );
+    }
+  }
+
+  for (const a of data.activity) {
+    await client.query(
+      `INSERT INTO activity_log (id, organization_id, actor_id, actor_name, kind, action, target, href, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [randomUUID(), orgId, a.actorId, a.actor, a.kind, a.action, a.target, a.href, a.at],
+    );
+  }
+
+  for (const n of data.notifications) {
+    await client.query(
+      `INSERT INTO notifications (id, organization_id, user_id, title, body, href, tone, read, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [randomUUID(), orgId, n.userId, n.title, n.body, n.href, n.tone, n.read, n.at],
+    );
+  }
+}
+
 async function main() {
   const client = await pool.connect();
   try {
@@ -302,92 +579,82 @@ async function main() {
     await client.query("DELETE FROM tickets");
     await client.query('DELETE FROM auth.session');
     await client.query('DELETE FROM auth.account');
+    await client.query("DELETE FROM ai_suggestions");
+    await client.query("DELETE FROM attachments");
+    await client.query("DELETE FROM invitations");
     await client.query('DELETE FROM auth."user"');
+    await client.query("DELETE FROM organizations");
+    await client.query("DELETE FROM platform_audit_log");
 
-    const passwordHash = await hashPassword(DEMO_PASSWORD);
-
-    for (const u of users) {
+    // Each workspace's counter starts after its highest seeded ticket number.
+    const nextNumber = (rows: { number: number }[]) =>
+      rows.length ? Math.max(...rows.map((t) => t.number)) + 1 : 1;
+    const counters: Record<string, number> = {
+      [ACME]: nextNumber(tickets),
+      [GLOBEX]: nextNumber(globexTickets),
+    };
+    for (const o of organizations) {
       await client.query(
-        `INSERT INTO auth."user" (id, name, email, email_verified, role, created_at, updated_at)
-         VALUES ($1,$2,$3,true,$4,$5,$5)`,
-        [u.id, u.name, u.email, u.role, hoursAgo(2000)],
-      );
-      await client.query(
-        `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
-         VALUES ($1,$2,'credential',$3,$4,$5,$5)`,
-        [randomUUID(), u.id, u.id, passwordHash, hoursAgo(2000)],
-      );
-    }
-
-    for (const t of tickets) {
-      await client.query(
-        `INSERT INTO tickets
-          (id, number, subject, description, status, priority, category,
-           creator_id, creator_name, creator_email, assignee_id,
-           created_at, updated_at, first_response_at, resolved_at, sla_deadline,
-           preview, unread_for_customer, unread_for_admin)
-         OVERRIDING SYSTEM VALUE
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        `INSERT INTO organizations
+           (id, slug, name, status, suspended_at, suspended_reason, next_ticket_number, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
         [
-          t.id, t.number, t.subject, t.description, t.status, t.priority, t.category,
-          t.creatorId, t.creatorName, t.creatorEmail, t.assigneeId,
-          t.createdAt, t.updatedAt, t.firstResponseAt, t.resolvedAt,
-          slaDeadline(t.createdAt, t.priority),
-          t.preview, t.unreadForCustomer, t.unreadForAdmin,
+          o.id, o.slug, o.name, o.status, o.suspendedAt, o.suspendedReason,
+          counters[o.id] ?? 1,
+          hoursAgo(2000),
         ],
       );
     }
 
-    // Keep the identity sequence ahead of the seeded numbers.
+    const passwordHash = await hashPassword(DEMO_PASSWORD);
+
+    await insertWorkspace(client, ACME, passwordHash, {
+      users,
+      tickets,
+      threads,
+      activity,
+      notifications: acmeNotifications,
+    });
+    // Platform staff for the super-admin console (no workspace).
     await client.query(
-      "SELECT setval('tickets_number_seq', (SELECT MAX(number) FROM tickets))",
+      `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
+       VALUES ($1, NULL, $2, $3, true, 'platform_admin', $4, $4)`,
+      [PLATFORM_ADMIN_ID, "Pat Platform", "platform@handly.app", hoursAgo(2000)],
+    );
+    await client.query(
+      `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+       VALUES ($1,$2,'credential',$2,$3,$4,$4)`,
+      [randomUUID(), PLATFORM_ADMIN_ID, passwordHash, hoursAgo(2000)],
     );
 
-    for (const [ticketId, replies] of Object.entries(threads)) {
-      for (const r of replies) {
-        await client.query(
-          `INSERT INTO ticket_replies
-            (id, ticket_id, author_id, author_name, author_role, kind, body, event, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [randomUUID(), ticketId, r.authorId, r.authorName, r.authorRole, r.kind, r.body ?? null, r.event ?? null, r.at],
-        );
-      }
-    }
-
-    for (const a of activity) {
-      await client.query(
-        `INSERT INTO activity_log (id, actor_id, actor_name, kind, action, target, href, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [randomUUID(), a.actorId, a.actor, a.kind, a.action, a.target, a.href, a.at],
-      );
-    }
-
-    const notifications = [
-      { userId: CUSTOMER_ID, title: "New reply on HND-1042", body: "Maya Lindqvist replied to your billing question.", href: "/dashboard/tickets/HND-1042", tone: "info", read: false, at: hoursAgo(18) },
-      { userId: CUSTOMER_ID, title: "HND-1031 was resolved", body: "Your workspace email change is complete.", href: "/dashboard/tickets/HND-1031", tone: "success", read: true, at: hoursAgo(60) },
-      { userId: CUSTOMER_ID, title: "SLA at risk on HND-1044", body: "An urgent ticket is close to breaching its SLA.", href: "/dashboard/tickets/HND-1044", tone: "warning", read: false, at: hoursAgo(1) },
-      { userId: ADMIN_ID, title: "1 ticket needs a first reply", body: "The unanswered queue has an urgent ticket.", href: "/admin/tickets/unanswered", tone: "danger", read: false, at: hoursAgo(1) },
-      { userId: ADMIN_ID, title: "Daily summary ready", body: "5 tickets created, 2 resolved in the last 24 hours.", href: "/admin", tone: "info", read: true, at: hoursAgo(12) },
-    ];
-    for (const n of notifications) {
-      await client.query(
-        `INSERT INTO notifications (id, user_id, title, body, href, tone, read, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [randomUUID(), n.userId, n.title, n.body, n.href, n.tone, n.read, n.at],
-      );
-    }
+    await insertWorkspace(client, GLOBEX, passwordHash, {
+      users: globexUsers,
+      tickets: globexTickets,
+      threads: globexThreads,
+      activity: globexActivity,
+      notifications: globexNotifications,
+    });
 
     await client.query("COMMIT");
     console.log("Seed complete.");
-    console.log(`  users: ${users.length}`);
-    console.log(`  tickets: ${tickets.length}`);
+    console.log(`  organizations: ${organizations.map((o) => o.slug).join(", ")}`);
+    console.log(`  users: ${users.length} acme, ${globexUsers.length} globex`);
+    console.log(`  tickets: ${tickets.length} acme, ${globexTickets.length} globex`);
     console.log(
       `  replies: ${Object.values(threads).reduce((n, t) => n + t.length, 0)}`,
     );
     console.log(`  activity: ${activity.length}`);
-    console.log("\nDemo sign-in:");
-    console.log("  admin    admin@handly.app / " + DEMO_PASSWORD);
-    console.log("  customer alex@brightpath.io / " + DEMO_PASSWORD);
+    console.log(`\nDemo sign-in (password for everyone: ${DEMO_PASSWORD})`);
+    console.log("  http://acme.localhost:3000/sign-in");
+    console.log("    owner    admin@handly.app");
+    console.log("    agent    agent@handly.app");
+    console.log("    customer alex@brightpath.io, dana@northwind.co");
+    console.log("  http://globex.localhost:3000/sign-in");
+    console.log("    owner    grace@globex.test");
+    console.log("    agent    leo@globex.test");
+    console.log("    customer alex@brightpath.io (a separate account), priya@example.com");
+    console.log("  http://localhost:3000/platform/sign-in (super-admin console)");
+    console.log("    platform platform@handly.app");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

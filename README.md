@@ -1,5 +1,7 @@
 # Handly
 
+[![CI](https://github.com/mrseewhy/handly/actions/workflows/ci.yml/badge.svg)](https://github.com/mrseewhy/handly/actions/workflows/ci.yml)
+
 A customer support desk. Customers open tickets and reply; admins work a queue
 with assignment, SLA tracking, internal notes, attachments, notifications, an
 audit log and a contact-form inbox. Optional AI (Gemini) suggests triage and
@@ -22,12 +24,37 @@ npm run db:seed           # demo users and tickets
 npm run dev               # http://localhost:3000
 ```
 
+Handly is multi-tenant: the root domain serves marketing and organisation
+sign-up (`/register`), and each organisation has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
+resolve `*.localhost` without a hosts-file change). The seed creates two
+workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
+prints their sign-ins; `http://initech.localhost:3000` shows a suspended
+workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`).
+
+Emails (invitations, password resets, email confirmations) are not sent
+anywhere locally: read them at `http://localhost:3000/dev/mail`. Customers
+confirm their email before they can open tickets.
+
+Owners and admins can add a custom domain (e.g. `support.acme.com`) under
+Custom domain in the staff area; locally, try `desk.acmecorp.localhost`, which
+browsers resolve to this machine.
+
+The super-admin console is at `http://localhost:3000/platform` (the seed creates
+`platform@handly.app`). Create real platform staff with
+`npm run platform:create-admin -- --email you@example.com --name "Your Name"`.
+`npm run db:seed` resets every account, platform staff included. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
+
 `GEMINI_API_KEY` is optional; without it the AI features are off.
+
+`drizzle/0000_baseline.sql` replaced the pre-multi-tenancy migrations, so it
+only applies to an empty database. A database created before it must be reset
+(drop the `public`, `auth` and `drizzle` schemas), then migrated and seeded.
 
 ## Layout
 
 ```
-app/              routes: (public) marketing + auth, (dashboard) customers, (admin) agents
+proxy.ts          host routing: root domain as is, <slug>.<root> rewritten to /t/<slug>
+app/              routes: (root) marketing + workspace finder; t/[tenant]: auth, (dashboard) customers, (admin) agents
 components/       UI
 lib/data/dal/     reads; every function checks the session (requireActor / requireAdmin)
 lib/data/actions/ server actions (writes)

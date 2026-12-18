@@ -18,8 +18,10 @@ lib/ai/guardrails.ts  fixed rules: priority floors, redaction, draft checks (pur
 lib/ai/pipeline.ts    prompt → model → validate → rules, with the model call injected
 lib/ai/gemini.ts      live calls: structured output, model fallbacks, time limits
 lib/ai/triage-job.ts  background triage (server-only, not a server action)
-lib/data/dal/ai.ts    similar-ticket search, suggestion storage
-lib/data/actions/ai.ts  admin-only server actions: re-run, apply, dismiss, draft
+lib/ai/similar-tickets.ts  similar-ticket search, scoped to one workspace (takes the db, so it is testable)
+lib/ai/usage.ts       per-workspace daily allowance: count and check in one statement
+lib/data/dal/ai.ts    suggestion storage, and the app-side wrappers for the two above
+lib/data/actions/ai.ts  staff-only server actions: re-run, apply, dismiss, draft
 ```
 
 ### The model is untrusted
@@ -31,6 +33,8 @@ lib/data/actions/ai.ts  admin-only server actions: re-run, apply, dismiss, draft
 ### Drafts use other customers' tickets, so privacy comes first
 
 Drafts are grounded in up to three similar **resolved** tickets with a public agent answer, found with Postgres full-text search (`tickets_search_idx`, a GIN index). Full-text search rather than embeddings: support tickets share vocabulary, the data is already in Postgres, and it needs no second provider or vector store.
+
+- **Only the same workspace's tickets.** The search filters on `organization_id`, so one company's support history never reaches another company's draft. `tests/integration/ai-isolation.test.ts` proves it with near-identical tickets in two workspaces, a positive control, and colliding ticket ids; removing the filter makes it fail.
 
 - Internal notes are never used, neither from the current ticket nor from past ones.
 - Before the model sees a past ticket, names, emails, phone numbers, card numbers (Luhn-checked), token links and ticket ids are removed (`prepareExamples`).
@@ -58,6 +62,10 @@ from ai_suggestions where kind = 'draft' and status = 'applied' group by 1;
 
 A draft the agent abandons without sending or redrafting stays `pending`.
 
+## Usage and limits
+
+Every workspace shares one Gemini key, so each workspace gets a daily allowance of model calls (`AI_DAILY_LIMIT`, default 200 per UTC day). Each triage or draft takes one slot before the model is called; the count and the limit check are one `INSERT … ON CONFLICT … WHERE calls < limit` statement, so concurrent requests cannot overshoot. When the allowance is used up, drafts are refused with an explanation and background triage records a failed suggestion saying why. Staff see today's count on their dashboard. Usage is stored in `ai_usage` (one row per workspace per day).
+
 ## Evaluation
 
 See [`evaluation/README.md`](../evaluation/README.md): 22 triage cases and 10 draft cases, recorded once and scored offline. Latest: 31/32; the one failure is described there.
@@ -65,4 +73,4 @@ See [`evaluation/README.md`](../evaluation/README.md): 22 triage cases and 10 dr
 ## Setup
 
 1. Apply the migration: `npm run db:migrate` (adds `ai_suggestions` and the search index; additive only).
-2. Set `GEMINI_API_KEY` in `.env` (see `.env.example`).
+2. Set `GEMINI_API_KEY` in `.env` (see `.env.example`). Optionally set `AI_DAILY_LIMIT` (calls per workspace per day, default 200).

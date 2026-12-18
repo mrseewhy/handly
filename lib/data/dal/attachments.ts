@@ -43,16 +43,16 @@ const metaColumns = {
 export async function listTicketAttachments(
   ticketId: string,
 ): Promise<AttachmentMeta[]> {
-  const { actor, isAdmin } = await requireTicketReader();
+  const { actor, isStaff } = await requireTicketReader();
 
   const [ticket] = await db
     .select({ creatorId: tickets.creatorId })
     .from(tickets)
-    .where(eq(tickets.id, ticketId))
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, ticketId)))
     .limit(1);
 
   if (!ticket) return [];
-  if (!isAdmin && ticket.creatorId !== actor.id) return [];
+  if (!isStaff && ticket.creatorId !== actor.id) return [];
 
   const rows = await db
     .select({
@@ -62,13 +62,14 @@ export async function listTicketAttachments(
     .from(attachments)
     .leftJoin(ticketReplies, eq(attachments.replyId, ticketReplies.id))
     .where(
-      isAdmin
-        ? eq(attachments.ticketId, ticketId)
-        : and(
-            eq(attachments.ticketId, ticketId),
-            // Either attached to the ticket itself, or to a non-internal reply.
-            sql`(${attachments.replyId} is null or ${ticketReplies.kind} <> 'internal_note')`,
-          ),
+      and(
+        eq(attachments.organizationId, actor.organizationId),
+        eq(attachments.ticketId, ticketId),
+        // Customers: attached to the ticket itself, or to a non-internal reply.
+        isStaff
+          ? undefined
+          : sql`(${attachments.replyId} is null or ${ticketReplies.kind} <> 'internal_note')`,
+      ),
     )
     .orderBy(asc(attachments.createdAt));
 
@@ -91,7 +92,7 @@ export async function listTicketAttachments(
 export async function getAttachmentForDownload(
   attachmentId: string,
 ): Promise<{ fileName: string; contentType: string; data: Buffer } | null> {
-  const { actor, isAdmin } = await requireTicketReader();
+  const { actor, isStaff } = await requireTicketReader();
 
   const [row] = await db
     .select({
@@ -104,17 +105,25 @@ export async function getAttachmentForDownload(
       creatorId: tickets.creatorId,
     })
     .from(attachments)
-    .innerJoin(tickets, eq(attachments.ticketId, tickets.id))
+    // Join on both columns: a ticket id is only unique within its workspace.
+    .innerJoin(
+      tickets,
+      and(
+        eq(attachments.organizationId, tickets.organizationId),
+        eq(attachments.ticketId, tickets.id),
+      ),
+    )
     .leftJoin(ticketReplies, eq(attachments.replyId, ticketReplies.id))
-    .where(eq(attachments.id, attachmentId))
+    // An attachment id from another workspace is simply "not found".
+    .where(and(eq(attachments.organizationId, actor.organizationId), eq(attachments.id, attachmentId)))
     .limit(1);
 
   if (!row) return null;
 
   // Ownership check.
-  if (!isAdmin && row.creatorId !== actor.id) return null;
+  if (!isStaff && row.creatorId !== actor.id) return null;
   // Internal-note files are staff-only.
-  if (!isAdmin && row.replyKind === "internal_note") return null;
+  if (!isStaff && row.replyKind === "internal_note") return null;
 
   return {
     fileName: row.fileName,
@@ -144,6 +153,7 @@ function toBuffer(data: NewAttachment["data"]): Buffer {
 export async function insertAttachments(
   tx: Pick<typeof db, "insert">,
   args: {
+    organizationId: string;
     ticketId: string;
     replyId: string | null;
     uploaderId: string | null;
@@ -157,6 +167,7 @@ export async function insertAttachments(
       const data = toBuffer(file.data);
       return {
         id: randomUUID(),
+        organizationId: args.organizationId,
         ticketId: args.ticketId,
         replyId: args.replyId,
         uploaderId: args.uploaderId,

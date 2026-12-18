@@ -75,7 +75,7 @@ export function TicketThread({
               <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className="font-medium text-foreground">{name}</span>
                 {isAgent && (
-                  <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-primary-foreground">
+                  <span className="rounded-full bg-primary px-1.5 py-px text-[11px] font-semibold text-primary-foreground">
                     Staff
                   </span>
                 )}

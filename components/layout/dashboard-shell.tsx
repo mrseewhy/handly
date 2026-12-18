@@ -13,7 +13,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { AppNotification, SessionUser } from "@/lib/view-types";
-import type { PersonRole } from "@/lib/view-types";
+import type { ShellArea } from "@/lib/view-types";
 
 /**
  * Client shell for the dashboard area: owns the mobile sidebar drawer state
@@ -24,14 +24,12 @@ export function DashboardShell({
   user,
   notifications,
   unansweredCount,
-  unhandledMessages = 0,
   children,
 }: {
-  role: PersonRole;
+  role: ShellArea;
   user: SessionUser;
   notifications: AppNotification[];
   unansweredCount: number;
-  unhandledMessages?: number;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -90,7 +88,6 @@ export function DashboardShell({
         role={role}
         user={user}
         unansweredCount={unansweredCount}
-        unhandledMessages={unhandledMessages}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -137,12 +134,12 @@ export function DashboardShell({
 
           <div className="ml-auto flex items-center gap-2">
             {role === "customer" ? (
-              <ButtonLink href="/dashboard/tickets/new" size="sm" className="hidden sm:inline-flex">
+              <ButtonLink href="/dashboard/tickets/new" size="sm" className="max-sm:hidden">
                 <Plus className="h-4 w-4" aria-hidden />
                 Create ticket
               </ButtonLink>
             ) : (
-              <ButtonLink href="/admin/tickets" size="sm" className="hidden sm:inline-flex">
+              <ButtonLink href="/admin/tickets" size="sm" className="max-sm:hidden">
                 All tickets
               </ButtonLink>
             )}

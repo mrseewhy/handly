@@ -1,6 +1,6 @@
 {
-  "id": "049ca2a3-663d-4e38-923b-b661e0b09538",
-  "prevId": "254064c4-5d1c-4c22-aeb5-c54b6b50b104",
+  "id": "81f902e5-2e89-4f56-b938-7b45ec95227d",
+  "prevId": "bfd9fe8e-b0a9-48f7-92c5-8692ba3819fb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -138,6 +138,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "actor_id": {
           "name": "actor_id",
           "type": "text",
@@ -184,9 +190,15 @@
         }
       },
       "indexes": {
-        "activity_log_created_idx": {
-          "name": "activity_log_created_idx",
+        "activity_log_org_created_idx": {
+          "name": "activity_log_org_created_idx",
           "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "created_at",
               "isExpression": false,
@@ -201,15 +213,30 @@
         }
       },
       "foreignKeys": {
-        "activity_log_actor_id_user_id_fk": {
-          "name": "activity_log_actor_id_user_id_fk",
+        "activity_log_organization_id_organizations_id_fk": {
+          "name": "activity_log_organization_id_organizations_id_fk",
+          "tableFrom": "activity_log",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "activity_log_actor_fk": {
+          "name": "activity_log_actor_fk",
           "tableFrom": "activity_log",
           "tableTo": "user",
           "schemaTo": "auth",
           "columnsFrom": [
+            "organization_id",
             "actor_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "set null",
@@ -230,6 +257,12 @@
           "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "ticket_id": {
@@ -308,6 +341,12 @@
           "name": "ai_suggestions_ticket_idx",
           "columns": [
             {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "ticket_id",
               "isExpression": false,
               "asc": true,
@@ -333,28 +372,45 @@
         }
       },
       "foreignKeys": {
-        "ai_suggestions_ticket_id_tickets_id_fk": {
-          "name": "ai_suggestions_ticket_id_tickets_id_fk",
+        "ai_suggestions_organization_id_organizations_id_fk": {
+          "name": "ai_suggestions_organization_id_organizations_id_fk",
           "tableFrom": "ai_suggestions",
-          "tableTo": "tickets",
+          "tableTo": "organizations",
           "columnsFrom": [
-            "ticket_id"
+            "organization_id"
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "cascade"
+          "onUpdate": "no action"
         },
-        "ai_suggestions_decided_by_user_id_fk": {
-          "name": "ai_suggestions_decided_by_user_id_fk",
+        "ai_suggestions_ticket_fk": {
+          "name": "ai_suggestions_ticket_fk",
+          "tableFrom": "ai_suggestions",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "organization_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_suggestions_decided_by_fk": {
+          "name": "ai_suggestions_decided_by_fk",
           "tableFrom": "ai_suggestions",
           "tableTo": "user",
           "schemaTo": "auth",
           "columnsFrom": [
+            "organization_id",
             "decided_by"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "set null",
@@ -362,6 +418,81 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ai_usage": {
+      "name": "ai_usage",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "calls": {
+          "name": "calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "triage_calls": {
+          "name": "triage_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "draft_calls": {
+          "name": "draft_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ai_usage_organization_id_organizations_id_fk": {
+          "name": "ai_usage_organization_id_organizations_id_fk",
+          "tableFrom": "ai_usage",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "ai_usage_pkey": {
+          "name": "ai_usage_pkey",
+          "columns": [
+            "organization_id",
+            "day"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -375,6 +506,12 @@
           "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "ticket_id": {
@@ -438,6 +575,12 @@
           "name": "attachments_ticket_idx",
           "columns": [
             {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "ticket_id",
               "isExpression": false,
               "asc": true,
@@ -457,41 +600,60 @@
         }
       },
       "foreignKeys": {
-        "attachments_ticket_id_tickets_id_fk": {
-          "name": "attachments_ticket_id_tickets_id_fk",
+        "attachments_organization_id_organizations_id_fk": {
+          "name": "attachments_organization_id_organizations_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachments_ticket_fk": {
+          "name": "attachments_ticket_fk",
           "tableFrom": "attachments",
           "tableTo": "tickets",
           "columnsFrom": [
+            "organization_id",
             "ticket_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "attachments_reply_id_ticket_replies_id_fk": {
-          "name": "attachments_reply_id_ticket_replies_id_fk",
+        "attachments_reply_fk": {
+          "name": "attachments_reply_fk",
           "tableFrom": "attachments",
           "tableTo": "ticket_replies",
           "columnsFrom": [
+            "organization_id",
             "reply_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "attachments_uploader_id_user_id_fk": {
-          "name": "attachments_uploader_id_user_id_fk",
+        "attachments_uploader_fk": {
+          "name": "attachments_uploader_fk",
           "tableFrom": "attachments",
           "tableTo": "user",
           "schemaTo": "auth",
           "columnsFrom": [
+            "organization_id",
             "uploader_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "set null",
@@ -597,6 +759,228 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.domains": {
+      "name": "domains",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hostname": {
+          "name": "hostname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "domain_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_checked_at": {
+          "name": "last_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "domains_organization_id_organizations_id_fk": {
+          "name": "domains_organization_id_organizations_id_fk",
+          "tableFrom": "domains",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "domains_organization_unique": {
+          "name": "domains_organization_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id"
+          ]
+        },
+        "domains_hostname_unique": {
+          "name": "domains_hostname_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hostname"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.invitations": {
+      "name": "invitations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invited_by": {
+          "name": "invited_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invitations_open_email_unique": {
+          "name": "invitations_open_email_unique",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"invitations\".\"accepted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invitations_organization_id_organizations_id_fk": {
+          "name": "invitations_organization_id_organizations_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "invitations_invited_by_fk": {
+          "name": "invitations_invited_by_fk",
+          "tableFrom": "invitations",
+          "tableTo": "user",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "organization_id",
+            "invited_by"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invitations_token_hash_unique": {
+          "name": "invitations_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notifications": {
       "name": "notifications",
       "schema": "",
@@ -605,6 +989,12 @@
           "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "user_id": {
@@ -659,6 +1049,12 @@
           "name": "notifications_user_idx",
           "columns": [
             {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "user_id",
               "isExpression": false,
               "asc": true,
@@ -678,18 +1074,201 @@
         }
       },
       "foreignKeys": {
-        "notifications_user_id_user_id_fk": {
-          "name": "notifications_user_id_user_id_fk",
+        "notifications_organization_id_organizations_id_fk": {
+          "name": "notifications_organization_id_organizations_id_fk",
           "tableFrom": "notifications",
-          "tableTo": "user",
-          "schemaTo": "auth",
+          "tableTo": "organizations",
           "columnsFrom": [
-            "user_id"
+            "organization_id"
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notifications_user_fk": {
+          "name": "notifications_user_fk",
+          "tableFrom": "notifications",
+          "tableTo": "user",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "organization_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.organizations": {
+      "name": "organizations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "organization_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suspended_reason": {
+          "name": "suspended_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_ticket_number": {
+          "name": "next_ticket_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "organizations_slug_unique": {
+          "name": "organizations_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.platform_audit_log": {
+      "name": "platform_audit_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "action": {
+          "name": "action",
+          "type": "platform_audit_action",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_slug": {
+          "name": "organization_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "detail": {
+          "name": "detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "platform_audit_log_created_idx": {
+          "name": "platform_audit_log_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "platform_audit_log_actor_id_user_id_fk": {
+          "name": "platform_audit_log_actor_id_user_id_fk",
+          "tableFrom": "platform_audit_log",
+          "tableTo": "user",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -743,12 +1322,6 @@
         },
         "user_agent": {
           "name": "user_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "impersonated_by": {
-          "name": "impersonated_by",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -817,6 +1390,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "ticket_id": {
           "name": "ticket_id",
           "type": "text",
@@ -873,6 +1452,12 @@
           "name": "ticket_replies_ticket_idx",
           "columns": [
             {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "ticket_id",
               "isExpression": false,
               "asc": true,
@@ -892,12 +1477,12 @@
         }
       },
       "foreignKeys": {
-        "ticket_replies_ticket_id_tickets_id_fk": {
-          "name": "ticket_replies_ticket_id_tickets_id_fk",
+        "ticket_replies_organization_id_organizations_id_fk": {
+          "name": "ticket_replies_organization_id_organizations_id_fk",
           "tableFrom": "ticket_replies",
-          "tableTo": "tickets",
+          "tableTo": "organizations",
           "columnsFrom": [
-            "ticket_id"
+            "organization_id"
           ],
           "columnsTo": [
             "id"
@@ -905,15 +1490,32 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "ticket_replies_author_id_user_id_fk": {
-          "name": "ticket_replies_author_id_user_id_fk",
+        "ticket_replies_ticket_fk": {
+          "name": "ticket_replies_ticket_fk",
+          "tableFrom": "ticket_replies",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "organization_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ticket_replies_author_fk": {
+          "name": "ticket_replies_author_fk",
           "tableFrom": "ticket_replies",
           "tableTo": "user",
           "schemaTo": "auth",
           "columnsFrom": [
+            "organization_id",
             "author_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "set null",
@@ -921,7 +1523,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "ticket_replies_org_id_unique": {
+          "name": "ticket_replies_org_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -930,28 +1541,23 @@
       "name": "tickets",
       "schema": "",
       "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "id": {
           "name": "id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "number": {
           "name": "number",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "tickets_number_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
+          "notNull": true
         },
         "subject": {
           "name": "subject",
@@ -993,7 +1599,7 @@
           "name": "creator_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "creator_name": {
           "name": "creator_name",
@@ -1068,24 +1674,15 @@
         }
       },
       "indexes": {
-        "tickets_number_unique": {
-          "name": "tickets_number_unique",
+        "tickets_org_creator_idx": {
+          "name": "tickets_org_creator_idx",
           "columns": [
             {
-              "expression": "number",
+              "expression": "organization_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tickets_creator_idx": {
-          "name": "tickets_creator_idx",
-          "columns": [
+            },
             {
               "expression": "creator_id",
               "isExpression": false,
@@ -1098,9 +1695,15 @@
           "method": "btree",
           "with": {}
         },
-        "tickets_assignee_idx": {
-          "name": "tickets_assignee_idx",
+        "tickets_org_assignee_idx": {
+          "name": "tickets_org_assignee_idx",
           "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "assignee_id",
               "isExpression": false,
@@ -1113,9 +1716,15 @@
           "method": "btree",
           "with": {}
         },
-        "tickets_status_idx": {
-          "name": "tickets_status_idx",
+        "tickets_org_status_idx": {
+          "name": "tickets_org_status_idx",
           "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "status",
               "isExpression": false,
@@ -1128,9 +1737,15 @@
           "method": "btree",
           "with": {}
         },
-        "tickets_updated_idx": {
-          "name": "tickets_updated_idx",
+        "tickets_org_updated_idx": {
+          "name": "tickets_org_updated_idx",
           "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "updated_at",
               "isExpression": false,
@@ -1160,13 +1775,12 @@
         }
       },
       "foreignKeys": {
-        "tickets_creator_id_user_id_fk": {
-          "name": "tickets_creator_id_user_id_fk",
+        "tickets_organization_id_organizations_id_fk": {
+          "name": "tickets_organization_id_organizations_id_fk",
           "tableFrom": "tickets",
-          "tableTo": "user",
-          "schemaTo": "auth",
+          "tableTo": "organizations",
           "columnsFrom": [
-            "creator_id"
+            "organization_id"
           ],
           "columnsTo": [
             "id"
@@ -1174,23 +1788,58 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "tickets_assignee_id_user_id_fk": {
-          "name": "tickets_assignee_id_user_id_fk",
+        "tickets_creator_fk": {
+          "name": "tickets_creator_fk",
           "tableFrom": "tickets",
           "tableTo": "user",
           "schemaTo": "auth",
           "columnsFrom": [
+            "organization_id",
+            "creator_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tickets_assignee_fk": {
+          "name": "tickets_assignee_fk",
+          "tableFrom": "tickets",
+          "tableTo": "user",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "organization_id",
             "assignee_id"
           ],
           "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "compositePrimaryKeys": {
+        "tickets_pkey": {
+          "name": "tickets_pkey",
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "tickets_org_number_unique": {
+          "name": "tickets_org_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "number"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1204,6 +1853,12 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "name": {
           "name": "name",
@@ -1250,35 +1905,51 @@
           "primaryKey": false,
           "notNull": false
         },
-        "banned": {
-          "name": "banned",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "ban_reason": {
-          "name": "ban_reason",
-          "type": "text",
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "ban_expires": {
-          "name": "ban_expires",
-          "type": "timestamp with time zone",
+        "suspended_reason": {
+          "name": "suspended_reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "user_organization_id_organizations_id_fk": {
+          "name": "user_organization_id_organizations_id_fk",
+          "tableFrom": "user",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "user_email_unique": {
-          "name": "user_email_unique",
+        "user_org_email_unique": {
+          "name": "user_org_email_unique",
+          "nullsNotDistinct": true,
+          "columns": [
+            "organization_id",
+            "email"
+          ]
+        },
+        "user_org_id_unique": {
+          "name": "user_org_id_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "email"
+            "organization_id",
+            "id"
           ]
         }
       },
@@ -1386,6 +2057,14 @@
         "failed"
       ]
     },
+    "public.domain_status": {
+      "name": "domain_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "active"
+      ]
+    },
     "public.notification_tone": {
       "name": "notification_tone",
       "schema": "public",
@@ -1394,6 +2073,24 @@
         "success",
         "warning",
         "danger"
+      ]
+    },
+    "public.organization_status": {
+      "name": "organization_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "suspended"
+      ]
+    },
+    "public.platform_audit_action": {
+      "name": "platform_audit_action",
+      "schema": "public",
+      "values": [
+        "org_created",
+        "org_suspended",
+        "org_restored",
+        "org_deleted"
       ]
     },
     "public.ticket_category": {

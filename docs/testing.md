@@ -20,6 +20,15 @@ Pure logic, no database, no session.
 | `tests/attachments.test.ts` | `validateAttachment` rejects empty, oversized, disallowed types, bad names; `validateAttachmentSet` enforces file count and combined size |
 | `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
+| `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
+| `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
+| `tests/turnstile.test.ts` | Turnstile verification against a fake siteverify: token checks, wrong action or host refused, fails closed, test keys outside production only, config fallbacks |
+| `tests/email.test.ts` | Invitation, reset and confirmation emails (content, links, HTML escaping); which sender is used |
+| `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
+| `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed |
+| `tests/domains.test.ts` | Custom domain validation (subdomains only, not under Handly's domain), CNAME verification with a fake resolver, the CNAME target and dev ports |
+| `tests/roles.test.ts` | Unknown roles fall back to customer; staff and people-manager permissions; landing pages; labels |
+| `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
 | `tests/ai-scoring.test.ts` | The evaluation scorer itself: tolerances, floors, whole-word name matching, promise detection |
 
@@ -34,9 +43,25 @@ Lives in `tests/integration/` so `npm test` never touches a database.
 Runs against the real `DATABASE_URL` inside a transaction that is **rolled back**,
 so it is safe against the demo database. Skips cleanly if `DATABASE_URL` is unset.
 
-Protects: `HND-<n>` derivation, monotonic numbering, tenant scoping, internal-note
-visibility, bytea round-trip, cascade delete, tickets kept when an account is deleted, notification links, notification
-scoping, stale-alert clearing, contact message lifecycle.
+It creates two throwaway workspaces of its own, so it does not depend on the seed.
+`tests/integration/auth.test.ts` runs real Better Auth instances on the scoped
+adapter: one email signing up in two workspaces, passwords and sessions that do
+not cross over, reset links and tokens that stay in their workspace, and the
+handoff endpoint (signs in once, refuses expired tokens and other workspaces' users,
+is not served on the root domain), and platform staff kept apart from workspaces.
+`tests/integration/domains.test.ts` covers custom domain storage (one per
+workspace, one workspace per hostname, check transitions, removal).
+`tests/integration/ai-isolation.test.ts` runs the real similar-ticket search for
+reply drafts across two workspaces with colliding ticket ids; `ai-usage.test.ts`
+checks the per-workspace daily allowance.
+
+Protects: ticket numbers starting at HND-1 per workspace and never repeating;
+composite foreign keys refusing cross-workspace assignees, creators, replies,
+notifications and attachments; deleting a workspace deletes everything it owns;
+the same email allowed in two workspaces but not twice in one (platform staff
+included); tickets kept, with `organization_id`, when an account is deleted;
+internal-note visibility; bytea round-trip; cascade delete; stale-alert clearing;
+notification ownership; contact message lifecycle.
 
 ## 3. End-to-end tests — `npm run test:e2e`
 
@@ -49,13 +74,33 @@ e2e/tickets.spec.ts      create → reply → internal note → status change
 e2e/attachments.spec.ts  upload, download, size limit, internal-note isolation
 e2e/account.spec.ts      notifications, contact inbox, profile, password, deletion
 e2e/console.spec.ts      no console errors, no nested anchors
+e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspace, host-only session
+e2e/workspace-accounts.spec.ts  one email in two workspaces, no cross-workspace sign-in, suspension ends sessions
+e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or attachments (and vice versa), even where ids collide
+e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
+e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
+e2e/platform.spec.ts     console access (anonymous, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages
+e2e/bot-protection.spec.ts  both sign-up forms carry a Turnstile token before they can be submitted (test keys)
+e2e/email.spec.ts        customers confirm their email before opening tickets; resend; emailed invitations; emailed password resets
+e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it
 ```
+
+Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);
+root-domain pages use `ROOT_URL` from `e2e/helpers.ts`. Stop any `npm run dev`
+first: Next refuses a second dev server in the same folder.
 
 ### It uses its own database
 
 `e2e/global-setup.ts` derives `<db>_e2e` from `DATABASE_URL`, drops and recreates
 it, runs the real migrations, then the real seed. The demo database is never
 touched. Override with `E2E_DATABASE_URL` if your provider forbids `CREATE DATABASE`.
+
+### Wait for hydration before typing
+
+React ignores input typed into a server-rendered form before it hydrates, and
+under load that window is long. `components/hydration-marker.tsx` sets
+`<html data-hydrated="true">` once React runs; use `gotoReady(page, url)` (or
+`waitForHydration(page)`) from `e2e/helpers.ts` before filling any form.
 
 ### Two things to know before adding tests
 
@@ -72,22 +117,41 @@ touched. Override with `E2E_DATABASE_URL` if your provider forbids `CREATE DATAB
 ## 4. Manual checks still worth running
 
 ```bash
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" localhost:3000/admin   # anon -> 307 /sign-in
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" acme.localhost:3000/admin   # anon -> 307 /sign-in
+curl -s -o /dev/null -w "%{http_code}\n" localhost:3000/t/acme/sign-in              # tenant route by path -> 404
 ```
 
 ## What is still not covered
 
-- **No CI wiring.** These commands are not attached to a pipeline yet.
+- **Real email, Turnstile and AI calls** are not exercised in CI: email goes to
+  the outbox, Turnstile uses Cloudflare's always-pass test keys, and AI is off
+  without `GEMINI_API_KEY`.
 - **No visual regression testing.** Layout changes are not pixel-checked.
-- **Email flows are untestable** until a provider exists; the reset link is
-  logged to the server console instead (see below).
+- **Real email delivery** is not tested: the e2e suite uses the local outbox
+  sender and reads messages from `/api/dev/emails` (see below).
 
-## Password reset (no email provider)
+## Emails in development and tests
 
-`sendResetPassword` in `lib/auth.ts` logs the link instead of sending it:
+With `EMAIL_DRIVER` unset outside production, emails go to an in-memory outbox:
+open `http://localhost:3000/dev/mail` to read invitations, password resets and
+email confirmations, with working links. The e2e suite reads the same outbox
+through `GET /api/dev/emails?to=<address>` (`e2e/email.spec.ts`). Both are
+404 in production. Reset tokens are single-use and expire after one hour;
+confirmation links after 24 hours.
 
-```
-[auth] password reset for alex@brightpath.io: http://localhost:3000/api/auth/reset-password/<token>?callbackURL=%2Freset-password
-```
+## CI
 
-Tokens are single-use and expire after one hour.
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`,
+with no secrets:
+
+| Job | What it runs |
+| --- | --- |
+| Types, lint, unit tests, build | `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` with `DATABASE_URL` and `BETTER_AUTH_SECRET` empty |
+| Database integration tests | migrations on an empty Postgres 18, a check that the migrations match `lib/db/schema.ts`, then `npm run test:db` |
+| End-to-end tests | the full Playwright suite against a Postgres 18 service; on failure the report and traces are uploaded as the `playwright-report` artifact |
+
+The Postgres service has no TLS, so its URL carries `sslmode=disable`;
+`lib/db/sslFor()` honours that everywhere the app, scripts and tests connect.
+To reproduce CI locally, point `DATABASE_URL` at any plain Postgres with
+`?sslmode=disable` and run the same commands.
+

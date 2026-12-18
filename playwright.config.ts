@@ -39,7 +39,10 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
   use: {
-    baseURL: "http://localhost:3300",
+    // Tests run inside the seeded "acme" workspace; root-domain pages are
+    // reached with ROOT_URL from helpers.ts. Chromium resolves *.localhost
+    // to 127.0.0.1 without any hosts-file change.
+    baseURL: "http://acme.localhost:3300",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
@@ -54,7 +57,10 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
-      BETTER_AUTH_URL: "http://localhost:3300",
+      ROOT_DOMAIN: "localhost:3300",
+      // Custom-domain changes apply at once instead of after the routing
+      // cache's lifetime (lib/domains/lookup.ts).
+      DOMAIN_CACHE_TTL_MS: "0",
       DATABASE_URL: e2eDatabaseUrl(),
       // Tests sign in many times from one IP; the limiter is correct but would
       // make the suite fail for the wrong reason. See lib/rate-limit.ts.
