@@ -242,21 +242,54 @@ function toAudit(row: {
   };
 }
 
-/** Everything platform staff and organisation sign-ups did, newest first. */
-export async function listAuditLog(pageParam?: string | string[]): Promise<Page<AuditEntry>> {
-  await requirePlatformStaff();
+/**
+ * Platform activity: everything platform staff and organisation sign-ups did,
+ * newest first. Admins only; `personId` narrows it to one person.
+ */
+export async function listPlatformActivity(
+  pageParam?: string | string[],
+  personId?: string,
+): Promise<Page<AuditEntry>> {
+  await requirePlatformAdmin();
+  return pageOfActivity(pageParam, personId);
+}
+
+/** My activity: what the signed-in staff member did in the console. Nobody else's. */
+export async function listMyPlatformActivity(pageParam?: string | string[]): Promise<Page<AuditEntry>> {
+  const actor = await requirePlatformStaff();
+  return pageOfActivity(pageParam, actor.id);
+}
+
+async function pageOfActivity(pageParam: string | string[] | undefined, actorId?: string): Promise<Page<AuditEntry>> {
   const params = parsePage(pageParam, 50);
+  const where = actorId ? eq(platformAuditLog.actorId, actorId) : undefined;
   const [rows, [countRow]] = await Promise.all([
     db
       .select(auditColumns)
       .from(platformAuditLog)
       .leftJoin(user, eq(user.id, platformAuditLog.actorId))
+      .where(where)
       .orderBy(desc(platformAuditLog.createdAt))
       .limit(params.pageSize)
       .offset(params.offset),
-    db.select({ n: sql<number>`count(*)::int` }).from(platformAuditLog),
+    db.select({ n: sql<number>`count(*)::int` }).from(platformAuditLog).where(where),
   ]);
   return makePage(rows.map(toAudit), countRow?.n ?? 0, params);
+}
+
+/**
+ * People who appear in platform activity, for its person filter: platform
+ * staff, and organisation owners (who appear as the creators of their
+ * organisation). Admins only.
+ */
+export async function listPlatformActivityPeople(): Promise<Array<{ id: string; name: string; staff: boolean }>> {
+  await requirePlatformAdmin();
+  const rows = await db
+    .select({ id: user.id, name: user.name, organizationId: user.organizationId })
+    .from(user)
+    .where(sql`exists (select 1 from platform_audit_log l where l.actor_id = "user"."id")`)
+    .orderBy(asc(user.name));
+  return rows.map((r) => ({ id: r.id, name: r.name, staff: r.organizationId === null }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -312,12 +345,16 @@ export interface PlatformOverview {
   unhandledMessages: number;
   staff: { admins: number; managers: number };
   newest: OrganizationSummary[];
+  /** The whole platform's for admins; the manager's own for managers. */
   recent: AuditEntry[];
+  recentScope: "platform" | "mine";
 }
 
 /** The console's landing page: counts across the platform, newest sign-ups, latest events. */
 export async function getPlatformOverview(): Promise<PlatformOverview> {
-  await requirePlatformStaff();
+  const actor = await requirePlatformStaff();
+  // Managers see only their own activity, never the platform-wide log.
+  const recentScope = canManagePlatformStaff(actor.role) ? "platform" : "mine";
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000);
 
   const [[orgs], [people], [ticketCounts], [messages], [staffCounts], newest, recent] = await Promise.all([
@@ -352,6 +389,7 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
       .select(auditColumns)
       .from(platformAuditLog)
       .leftJoin(user, eq(user.id, platformAuditLog.actorId))
+      .where(recentScope === "mine" ? eq(platformAuditLog.actorId, actor.id) : undefined)
       .orderBy(desc(platformAuditLog.createdAt))
       .limit(6),
   ]);
@@ -369,6 +407,7 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
     staff: { admins: staffCounts?.admins ?? 0, managers: staffCounts?.managers ?? 0 },
     newest: newest.map(toSummary),
     recent: recent.map(toAudit),
+    recentScope,
   };
 }
 

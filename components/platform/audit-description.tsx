@@ -11,8 +11,8 @@ function roleName(value: unknown): string {
  * One audit entry as a sentence: "Pat Platform suspended acme: unpaid invoice",
  * "Pat Platform made Sam Lee a manager".
  */
-export function AuditDescription({ entry }: { entry: AuditEntry }) {
-  const who = entry.actorName ?? (entry.action === "org_created" ? "The owner" : "Someone");
+export function AuditDescription({ entry, mine = false }: { entry: AuditEntry; mine?: boolean }) {
+  const who = mine ? "You" : (entry.actorName ?? (entry.action === "org_created" ? "The owner" : "Someone"));
   const detail = entry.detail ?? {};
   const reason = typeof detail.reason === "string" ? detail.reason : null;
   const staffName = typeof detail.name === "string" ? detail.name : "a staff member";

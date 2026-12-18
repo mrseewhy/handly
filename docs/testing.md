@@ -77,9 +77,9 @@ e2e/console.spec.ts      no console errors, no nested anchors
 e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspace, host-only session
 e2e/workspace-accounts.spec.ts  one email in two workspaces, no cross-workspace sign-in, suspension ends sessions
 e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or attachments (and vice versa), even where ids collide
-e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
+e2e/roles.spec.ts        agents cannot manage people or see workspace activity; owner filters workspace activity by person, My activity is only their own; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
 e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
-e2e/platform.spec.ts     console access (anonymous, the old /platform redirect, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages; managers can't reach Staff; an admin invites a manager who sets a password, signs in, and is signed out when suspended
+e2e/platform.spec.ts     console access (anonymous, the old /platform redirect, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages; managers can't reach Staff or Platform activity and have My activity; an admin invites a manager who sets a password, signs in, and is signed out when suspended
 e2e/bot-protection.spec.ts  both sign-up forms carry a Turnstile token before they can be submitted (test keys)
 e2e/email.spec.ts        customers confirm their email before opening tickets; resend; emailed invitations; emailed password resets
 e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it

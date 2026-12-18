@@ -8,6 +8,11 @@ export const PLATFORM_FORGOT_PASSWORD = `${PLATFORM_HOME}/forgot-password`;
 export const PLATFORM_SET_PASSWORD = `${PLATFORM_HOME}/set-password`;
 export const PLATFORM_ORGANIZATIONS = `${PLATFORM_HOME}/organizations`;
 export const PLATFORM_MESSAGES = `${PLATFORM_HOME}/messages`;
+/** Everyone's activity in the console: admins only. */
+export const PLATFORM_ACTIVITY = `${PLATFORM_HOME}/activity`;
+/** The signed-in staff member's own activity. */
+export const PLATFORM_MY_ACTIVITY = `${PLATFORM_HOME}/my-activity`;
+/** The general log's old address: kept as a redirect to PLATFORM_ACTIVITY. */
 export const PLATFORM_AUDIT = `${PLATFORM_HOME}/audit`;
 export const PLATFORM_STAFF = `${PLATFORM_HOME}/staff`;
 

@@ -322,7 +322,6 @@ const activity = [
   { kind: "status_change", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "moved to In progress", target: "HND-1042 · Double charge on September invoice", href: "/admin/tickets/HND-1042", at: hoursAgo(5) },
   { kind: "ticket_created", actor: "Dana Whitfield", actorId: OTHER_CUSTOMER_ID, action: "created ticket", target: "HND-1039 · API returns 500 on bulk export", href: "/admin/tickets/HND-1039", at: hoursAgo(26) },
   { kind: "status_change", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "resolved", target: "HND-1031 · Change workspace email address", href: "/admin/tickets/HND-1031", at: hoursAgo(60) },
-  { kind: "auth", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "signed in", target: "web app", href: null, at: hoursAgo(12) },
 ];
 
 /* ------------------------------------------------------------------ */

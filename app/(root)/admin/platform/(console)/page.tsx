@@ -6,7 +6,13 @@ import { AuditDescription } from "@/components/platform/audit-description";
 import { OrganizationStatusBadge } from "@/components/platform/status-badge";
 import { getPlatformOverview } from "@/lib/data/dal/platform";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { organizationPath, PLATFORM_AUDIT, PLATFORM_MESSAGES, PLATFORM_ORGANIZATIONS } from "@/lib/platform-paths";
+import {
+  organizationPath,
+  PLATFORM_ACTIVITY,
+  PLATFORM_MESSAGES,
+  PLATFORM_MY_ACTIVITY,
+  PLATFORM_ORGANIZATIONS,
+} from "@/lib/platform-paths";
 import { getRootDomain, tenantOrigin } from "@/lib/tenant-host";
 
 function plural(n: number, word: string): string {
@@ -18,6 +24,7 @@ export default async function PlatformOverviewPage() {
   const overview = await getPlatformOverview();
   const rootDomain = getRootDomain();
   const { organizations: orgs } = overview;
+  const mine = overview.recentScope === "mine";
 
   const stats = [
     {
@@ -112,19 +119,26 @@ export default async function PlatformOverviewPage() {
 
         <Card>
           <CardHeader className="flex-row items-center justify-between gap-2">
-            <CardTitle>Recent activity</CardTitle>
-            <Link href={PLATFORM_AUDIT} className="text-sm font-medium text-primary hover:underline underline-offset-4">
-              Audit log
+            <CardTitle>{mine ? "My recent activity" : "Recent activity"}</CardTitle>
+            <Link
+              href={mine ? PLATFORM_MY_ACTIVITY : PLATFORM_ACTIVITY}
+              className="text-sm font-medium text-primary hover:underline underline-offset-4"
+            >
+              {mine ? "My activity" : "Platform activity"}
             </Link>
           </CardHeader>
           <CardContent className="p-0">
             {overview.recent.length === 0 ? (
-              <EmptyState icon={ScrollText} title="Nothing yet" description="Platform events appear here." />
+              <EmptyState
+                icon={ScrollText}
+                title="Nothing yet"
+                description={mine ? "Changes you make appear here." : "Platform events appear here."}
+              />
             ) : (
               <ol className="divide-y divide-border">
                 {overview.recent.map((entry) => (
                   <li key={entry.id} className="px-4 py-3 text-sm md:px-6">
-                    <AuditDescription entry={entry} />
+                    <AuditDescription entry={entry} mine={mine} />
                     <span className="block text-[12px] text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
                   </li>
                 ))}

@@ -13,7 +13,7 @@ const INVALID = "That email and password combination is not valid.";
 
 test.describe("platform access", () => {
   test("anonymous visitors are sent to the platform sign-in", async ({ page }) => {
-    for (const path of ["/admin/platform", "/admin/platform/messages", "/admin/platform/staff", "/admin"]) {
+    for (const path of ["/admin/platform", "/admin/platform/messages", "/admin/platform/staff", "/admin/platform/activity", "/admin/platform/my-activity", "/admin"]) {
       await page.goto(`${ROOT_URL}${path}`);
       await expect(page, path).toHaveURL(/\/admin\/platform\/sign-in\?next=/);
     }
@@ -114,8 +114,8 @@ test.describe("organisation lifecycle", () => {
     await submitSignUpForm(page.getByRole("button", { name: "Create workspace" }));
     await expect(page.getByText("That subdomain is taken.").first()).toBeVisible({ timeout: 30_000 });
 
-    // …and every step is in the audit log.
-    await gotoReady(page, `${CONSOLE}/audit`);
+    // …and every step is in platform activity.
+    await gotoReady(page, `${CONSOLE}/activity`);
     for (const verb of ["created", "suspended", "restored", "deleted"]) {
       await expect(page.locator("li", { hasText: slug }).filter({ hasText: verb }).first()).toBeVisible();
     }
@@ -170,10 +170,16 @@ test.describe("platform staff", () => {
     const nav = page.getByRole("navigation", { name: "Platform" }).first();
     await expect(nav.getByRole("link", { name: "Organisations" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Staff" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Platform activity" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "My activity" })).toBeVisible();
     await expect(page.locator("aside").first()).toContainText("Manager");
 
-    await page.goto(`${CONSOLE}/staff`);
-    await expect(page).toHaveURL(CONSOLE);
+    for (const path of ["/staff", "/activity", "/audit"]) {
+      await page.goto(`${CONSOLE}${path}`);
+      await expect(page, path).toHaveURL(CONSOLE);
+    }
+    await gotoReady(page, `${CONSOLE}/my-activity`);
+    await expect(page.getByRole("heading", { name: "My activity", level: 1 })).toBeVisible();
   });
 
   test("an admin invites a manager, who chooses a password and signs in", async ({ page, browser, request }) => {
@@ -214,7 +220,11 @@ test.describe("platform staff", () => {
     await invitee.goto(CONSOLE);
     await expect(invitee).toHaveURL(/\/admin\/platform\/sign-in/);
 
-    await gotoReady(page, `${CONSOLE}/audit`);
+    await gotoReady(page, `${CONSOLE}/activity`);
     await expect(page.locator("li", { hasText: "Sam Staff" }).filter({ hasText: "invited" }).first()).toBeVisible();
+
+    // The admin's own activity reads "You invited …".
+    await gotoReady(page, `${CONSOLE}/my-activity`);
+    await expect(page.locator("li", { hasText: "Sam Staff" }).filter({ hasText: "You invited" }).first()).toBeVisible();
   });
 });

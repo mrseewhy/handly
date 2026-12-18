@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Building2,
+  History,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -21,9 +22,10 @@ import { LogoMark } from "@/components/ui/logo";
 import { platformSignOut } from "@/lib/data/actions/platform";
 import { cn } from "@/lib/cn";
 import {
-  PLATFORM_AUDIT,
+  PLATFORM_ACTIVITY,
   PLATFORM_HOME,
   PLATFORM_MESSAGES,
+  PLATFORM_MY_ACTIVITY,
   PLATFORM_ORGANIZATIONS,
   PLATFORM_STAFF,
 } from "@/lib/platform-paths";
@@ -47,9 +49,14 @@ function navItems(user: PlatformShellUser, unhandledMessages: number): NavItem[]
     { href: PLATFORM_HOME, label: "Overview", icon: LayoutDashboard },
     { href: PLATFORM_ORGANIZATIONS, label: "Organisations", icon: Building2 },
     { href: PLATFORM_MESSAGES, label: "Messages", icon: Inbox, count: unhandledMessages },
-    // Admins manage staff; managers don't see the page at all.
-    ...(user.managesStaff ? [{ href: PLATFORM_STAFF, label: "Staff", icon: UsersRound }] : []),
-    { href: PLATFORM_AUDIT, label: "Audit log", icon: ScrollText },
+    // Admins manage staff and see everyone's activity; managers see neither page.
+    ...(user.managesStaff
+      ? [
+          { href: PLATFORM_STAFF, label: "Staff", icon: UsersRound },
+          { href: PLATFORM_ACTIVITY, label: "Platform activity", icon: ScrollText },
+        ]
+      : []),
+    { href: PLATFORM_MY_ACTIVITY, label: "My activity", icon: History },
   ];
 }
 

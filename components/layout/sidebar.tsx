@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   LogOut,
   MessageSquareText,
+  ScrollText,
   Settings,
   Ticket as TicketIcon,
   X,
@@ -46,7 +47,7 @@ function useNavSections(
       items: [
         { href: "/dashboard/tickets", label: "My tickets", icon: TicketIcon },
         { href: "/dashboard/tickets/answered", label: "Answered", icon: MessageSquareText },
-        { href: "/dashboard/activity", label: "Activity", icon: History },
+        { href: "/dashboard/activity", label: "My activity", icon: History },
         { href: "/dashboard/notifications", label: "Notifications", icon: Bell },
       ],
     },
@@ -78,21 +79,24 @@ function useNavSections(
               { href: "/admin/admins", label: "Team", icon: LifeBuoy },
               { href: "/admin/users", label: "Users", icon: Settings },
               { href: "/admin/domain", label: "Custom domain", icon: Globe },
+              // Everyone's activity: owners and admins only.
+              { href: "/admin/activity", label: "Workspace activity", icon: ScrollText },
             ]
           : []),
-        { href: "/admin/activity", label: "Activity log", icon: MessageSquareText },
       ],
     },
     {
       title: "Account",
       items: [
+        { href: "/admin/my-activity", label: "My activity", icon: History },
         { href: "/admin/notifications", label: "Notifications", icon: Bell },
         { href: "/admin/profile", label: "Profile & settings", icon: Settings },
       ],
     },
   ];
 
-  return role === "admin" ? admin : user;
+  // A section with nothing in it for this role (Manage, for agents) is left out.
+  return (role === "admin" ? admin : user).filter((section) => section.items.length > 0);
 }
 
 function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {

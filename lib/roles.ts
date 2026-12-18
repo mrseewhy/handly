@@ -5,7 +5,9 @@
  * |----------------------------------------------|:-----:|:-----:|:-----:|:--------:|
  * | Create and view own tickets, reply           |   ✓   |   ✓   |   ✓   |    ✓     |
  * | View all tickets, reply, internal notes, AI  |   ✓   |   ✓   |   ✓   |          |
+ * | See their own activity (My activity)         |   ✓   |   ✓   |   ✓   |    ✓     |
  * | Manage customers and the team                |   ✓   |   ✓   |       |          |
+ * | See everyone's activity (Workspace activity) |   ✓   |   ✓   |       |          |
  * | Transfer ownership, delete the workspace     |   ✓   |       |       |          |
  *
  * Pure module: used by the DAL, server actions and client components alike.
@@ -52,10 +54,12 @@ export function landingPathFor(role: Role): "/admin" | "/dashboard" {
  *
  * | Capability                                         | Admin | Manager |
  * |----------------------------------------------------|:-----:|:-------:|
- * | See the overview, organisations, messages, audit   |   ✓   |    ✓    |
+ * | See the overview, organisations, messages          |   ✓   |    ✓    |
+ * | See their own activity (My activity)               |   ✓   |    ✓    |
  * | Suspend, restore and delete organisations          |   ✓   |    ✓    |
  * | Handle contact messages                            |   ✓   |    ✓    |
  * | Invite staff, change their role, suspend them      |   ✓   |         |
+ * | See everyone's activity (Platform activity)        |   ✓   |         |
  *
  * Organisations (the companies with workspaces) are the platform's customers;
  * their own people have the workspace roles above.
