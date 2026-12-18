@@ -67,7 +67,7 @@ test.describe("no console errors", () => {
     await page.getByRole("button", { name: /sign in/i }).click();
     await page.waitForURL(/\/admin$/, { timeout: 20_000 });
 
-    for (const path of ["/admin", "/admin/tickets", "/admin/messages", "/admin/notifications"]) {
+    for (const path of ["/admin", "/admin/tickets", "/admin/admins", "/admin/notifications"]) {
       await page.goto(path, { waitUntil: "networkidle" });
       expect(await page.locator("a a").count(), `nested anchors on ${path}`).toBe(0);
     }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { TENANT_URL, USERS, signIn, signOut, stamp } from "./helpers";
+import { gotoReady, signIn, signOut, stamp, TENANT_URL, USERS } from "./helpers";
 
 /**
  * Accounts belong to one workspace (step 3 of docs/multi-tenancy.md).
@@ -12,9 +12,8 @@ const OTHER_URL = "http://umbrella.localhost:3300";
 /** The sign-in form's deliberately vague error (lib/data/actions/auth.ts). */
 const INVALID_CREDENTIALS = "That email and password combination is not valid.";
 
-/** Wait for hydration before typing: see signIn in helpers.ts. */
 async function signUpAt(page: Page, origin: string, name: string, email: string, password: string) {
-  await page.goto(`${origin}/sign-up`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${origin}/sign-up`);
   await page.locator("#signup-name").fill(name);
   await page.locator("#signup-email").fill(email);
   await page.locator("#signup-password").fill(password);
@@ -23,7 +22,7 @@ async function signUpAt(page: Page, origin: string, name: string, email: string,
 }
 
 async function trySignIn(page: Page, origin: string, email: string, password: string) {
-  await page.goto(`${origin}/sign-in`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${origin}/sign-in`);
   await page.locator("#signin-email").fill(email);
   await page.locator("#signin-password").fill(password);
   await page.getByRole("button", { name: /sign in/i }).click();
@@ -47,6 +46,23 @@ test.describe("accounts per workspace", () => {
 
     await expect(page.getByText(INVALID_CREDENTIALS)).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(`${OTHER_URL}/sign-in`);
+  });
+
+  test("signing in works while the browser holds a stale session cookie", async ({ page, context }) => {
+    // A cookie for a session that no longer exists (expired, deleted, or
+    // ended by a suspension) used to make sign-in clear the fresh cookie in
+    // the same response, so the user bounced straight back to /sign-in.
+    await signIn(page, "alex");
+    const stale = (await context.cookies(TENANT_URL)).find((c) => c.name.includes("session_token"));
+    expect(stale, "sign-in should set a session cookie").toBeTruthy();
+
+    await signOut(page); // deletes the session (and the cookie)
+    await context.addCookies([stale!]); // …but the browser holds the old cookie again
+
+    await signIn(page, "alex");
+    await expect(page).toHaveURL(`${TENANT_URL}/dashboard`);
+    await page.goto(`${TENANT_URL}/dashboard/tickets`);
+    await expect(page).toHaveURL(`${TENANT_URL}/dashboard/tickets`);
   });
 
   test("suspending a user ends their session and blocks sign-in", async ({ page, browser }) => {

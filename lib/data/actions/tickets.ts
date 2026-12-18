@@ -4,16 +4,28 @@ import { randomUUID } from "node:crypto";
 import { revalidateTenantPath } from "@/lib/data/revalidate";
 import { after } from "next/server";
 import { triageTicket } from "@/lib/ai/triage-job";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { activityLog, notifications, organizations, ticketReplies, tickets } from "@/lib/db/schema";
-import { requireActor, requireAdmin, requireTicketReader } from "@/lib/data/dal/session";
+import { activityLog, notifications, organizations, ticketReplies, tickets, user } from "@/lib/db/schema";
+import {
+  requireActor,
+  requirePeopleManager,
+  requireStaff,
+  requireTicketReader,
+} from "@/lib/data/dal/session";
+import {
+  ASSIGNABLE_STAFF_ROLES,
+  normaliseRole,
+  roleLabel,
+  STAFF_ROLES,
+  type AssignableStaffRole,
+} from "@/lib/roles";
 import {
   insertAttachments,
   validateAttachmentSet,
   type NewAttachment,
 } from "@/lib/data/dal/attachments";
-import { adminIds, notifyUsers } from "@/lib/data/dal/notify";
+import { staffIds, notifyUsers } from "@/lib/data/dal/notify";
 import {
   TICKET_CATEGORIES,
   TICKET_PRIORITIES,
@@ -153,7 +165,7 @@ export async function createTicket(
     await notifyUsers(tx, {
       organizationId: actor.organizationId,
       actorId: actor.id,
-      userIds: await adminIds(actor.organizationId),
+      userIds: await staffIds(actor.organizationId),
       ticketId: displayId,
       title: `New ${input.priority} ticket ${displayId}`,
       body: `${actor.name}: ${subject}`,
@@ -189,11 +201,11 @@ export interface ReplyInput {
 
 export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
   let actor;
-  let isAdmin: boolean;
+  let isStaff: boolean;
   try {
     const reader = await requireTicketReader();
     actor = reader.actor;
-    isAdmin = reader.isAdmin;
+    isStaff = reader.isStaff;
   } catch {
     return fail("You must be signed in to reply.");
   }
@@ -204,7 +216,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
   // A reply with files but no text is legitimate ("here is the log").
   if (body.length < 1 && files.length === 0) return fail("Write a reply before sending.");
   if (body.length > 10_000) return fail("Replies are limited to 10,000 characters.");
-  if (input.internal && !isAdmin) return fail("Only staff can post internal notes.");
+  if (input.internal && !isStaff) return fail("Only staff can post internal notes.");
   const fileProblem = validateAttachmentSet(files);
   if (fileProblem) return fail(fileProblem);
 
@@ -218,18 +230,18 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
       status: tickets.status,
     })
     .from(tickets)
-    .where(eq(tickets.id, input.displayId))
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
     .limit(1);
 
   if (!ticket) return fail("That ticket no longer exists.");
   // Customers may only reply to their own ticket.
-  if (!isAdmin && ticket.creatorId !== actor.id) {
+  if (!isStaff && ticket.creatorId !== actor.id) {
     return fail("You do not have access to that ticket.");
   }
-  if (input.internal && !isAdmin) return fail("Only staff can post internal notes.");
+  if (input.internal && !isStaff) return fail("Only staff can post internal notes.");
 
   const now = new Date();
-  const kind = input.internal ? "internal_note" : isAdmin ? "agent" : "customer";
+  const kind = input.internal ? "internal_note" : isStaff ? "agent" : "customer";
   const replyId = randomUUID();
 
   await db.transaction(async (tx) => {
@@ -258,17 +270,17 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
           : {
               preview,
               // An agent reply counts as the first response.
-              firstResponseAt: isAdmin
+              firstResponseAt: isStaff
                 ? ticket.firstResponseAt ?? now
                 : ticket.firstResponseAt,
-              unreadForCustomer: isAdmin,
-              unreadForAdmin: !isAdmin,
+              unreadForCustomer: isStaff,
+              unreadForAdmin: !isStaff,
               // Reopen a resolved ticket when the customer replies again.
-              status: !isAdmin && isDoneStatus(ticket.status) ? "open" : ticket.status,
-              resolvedAt: !isAdmin && isDoneStatus(ticket.status) ? null : undefined,
+              status: !isStaff && isDoneStatus(ticket.status) ? "open" : ticket.status,
+              resolvedAt: !isStaff && isDoneStatus(ticket.status) ? null : undefined,
             }),
       })
-      .where(eq(tickets.id, ticket.id));
+      .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, ticket.id)));
 
     await insertAttachments(tx, {
       organizationId: actor.organizationId,
@@ -294,12 +306,13 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
     // with: the new-ticket ping, "customer replied", "you were assigned". They
     // all point at the same thread, which now has an answer. Leaving them
     // unread made the badge report work that was already picked up.
-    if (isAdmin && !input.internal) {
+    if (isStaff && !input.internal) {
       await tx
         .update(notifications)
         .set({ read: true })
         .where(
           and(
+            eq(notifications.organizationId, actor.organizationId),
             eq(notifications.read, false),
             like(notifications.href, `/admin/tickets/${ticket.id}`),
           ),
@@ -307,7 +320,7 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
     }
 
     // Internal notes are staff-only: never notify the customer about them.
-    if (isAdmin && !input.internal) {
+    if (isStaff && !input.internal) {
       await notifyUsers(tx, {
         organizationId: actor.organizationId,
         actorId: actor.id,
@@ -319,13 +332,13 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
       });
     }
 
-    // A customer reply needs an answer: tell the assignee, or every admin when
+    // A customer reply needs an answer: tell the assignee, or all staff when
     // nobody owns it yet so it cannot sit unnoticed.
-    if (!isAdmin && !input.internal) {
+    if (!isStaff && !input.internal) {
       await notifyUsers(tx, {
         organizationId: actor.organizationId,
         actorId: actor.id,
-        userIds: ticket.assigneeId ? [ticket.assigneeId] : await adminIds(actor.organizationId),
+        userIds: ticket.assigneeId ? [ticket.assigneeId] : await staffIds(actor.organizationId),
         ticketId: ticket.id,
         title: `Customer replied on ${ticket.id}`,
         body: `${actor.name} replied to the ticket.`,
@@ -358,9 +371,9 @@ export interface UpdateTicketInput {
 export async function updateTicket(input: UpdateTicketInput): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requireStaff();
   } catch {
-    return fail("Only admins can change ticket properties.");
+    return fail("Only staff can change ticket properties.");
   }
 
   if (input.status && !TICKET_STATUSES.includes(input.status)) {
@@ -385,28 +398,28 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
       createdAt: tickets.createdAt,
     })
     .from(tickets)
-    .where(eq(tickets.id, input.displayId))
+    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
     .limit(1);
 
   if (!ticket) return fail("That ticket no longer exists.");
 
-  // Only an active admin can own a ticket. Checked here rather than left to the
-  // foreign key, which turned an unknown id into an unhandled 500 and accepted
-  // a customer's id without complaint.
+  // Only an active member of this workspace's team can own a ticket. Checked
+  // here rather than left to the foreign key, which turns an unknown id into an
+  // unhandled 500 and would accept a customer's id without complaint.
   if (input.assigneeId) {
-    const { user } = await import("@/lib/db/schema");
     const [assignee] = await db
       .select({ id: user.id })
       .from(user)
       .where(
         and(
+          eq(user.organizationId, actor.organizationId),
           eq(user.id, input.assigneeId),
-          eq(user.role, "admin"),
-          sql`${user.suspendedAt} is null`,
+          inArray(user.role, [...STAFF_ROLES]),
+          isNull(user.suspendedAt),
         ),
       )
       .limit(1);
-    if (!assignee) return fail("Tickets can only be assigned to an active admin.");
+    if (!assignee) return fail("Tickets can only be assigned to an active teammate.");
   }
 
   const now = new Date();
@@ -443,7 +456,10 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
 
     if (Object.keys(patch).length === 1) return; // nothing actually changed
 
-    await tx.update(tickets).set(patch).where(eq(tickets.id, ticket.id));
+    await tx
+      .update(tickets)
+      .set(patch)
+      .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, ticket.id)));
 
     for (const event of events) {
       await tx.insert(ticketReplies).values({
@@ -480,6 +496,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
         .set({ read: true })
         .where(
           and(
+            eq(notifications.organizationId, actor.organizationId),
             eq(notifications.read, false),
             eq(notifications.userId, ticket.creatorId),
             like(notifications.href, `/dashboard/tickets/${ticket.id}`),
@@ -527,30 +544,44 @@ function labelFor(value: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Admin: suspend / restore a user                                     */
+/* People: suspend / restore a customer                                */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Loads a member of the actor's workspace, or null. Every people action goes
+ * through this, so an id from another workspace is simply "not found".
+ */
+async function findMember(organizationId: string, userId: string) {
+  const [member] = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      suspendedAt: user.suspendedAt,
+    })
+    .from(user)
+    .where(and(eq(user.organizationId, organizationId), eq(user.id, userId)))
+    .limit(1);
+  return member ? { ...member, role: normaliseRole(member.role) } : null;
+}
+
+/** Suspends or restores an account in the workspace. Owner or admin only. */
 export async function setUserSuspended(
   userId: string,
   suspended: boolean,
 ): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requirePeopleManager();
   } catch {
-    return fail("Only admins can change account status.");
+    return fail("Only owners and admins can change account status.");
   }
 
   if (userId === actor.id) return fail("You cannot suspend your own account.");
 
-  const { user } = await import("@/lib/db/schema");
-  const [target] = await db
-    .select({ id: user.id, name: user.name, role: user.role })
-    .from(user)
-    .where(eq(user.id, userId))
-    .limit(1);
-
+  const target = await findMember(actor.organizationId, userId);
   if (!target) return fail("That user no longer exists.");
+  if (target.role === "owner") return fail("The workspace owner cannot be suspended.");
 
   await db.transaction(async (tx) => {
     await tx
@@ -560,7 +591,7 @@ export async function setUserSuspended(
         suspendedReason: suspended ? "Suspended by an administrator" : null,
         updatedAt: new Date(),
       })
-      .where(eq(user.id, userId));
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, userId)));
 
     // Suspending must end any live sessions immediately.
     if (suspended) {
@@ -586,41 +617,35 @@ export async function setUserSuspended(
 }
 
 /* ------------------------------------------------------------------ */
-/* Admin: remove an admin                                              */
+/* People: the team (owner, admins, agents)                            */
 /* ------------------------------------------------------------------ */
 
-export async function removeAdmin(userId: string): Promise<ActionResult> {
+/**
+ * Adds an existing customer to the team as an agent. Owner or admin only.
+ *
+ * Promotion is the only path until staff invitations exist (step 5 of
+ * docs/multi-tenancy.md): an owner or admin picks someone who already has an
+ * account in this workspace. Agent is the starting role; the Team page can
+ * raise it to admin.
+ */
+export async function addToTeam(userId: string): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requirePeopleManager();
   } catch {
-    return fail("Only admins can remove admins.");
+    return fail("Only owners and admins can add teammates.");
   }
 
-  if (userId === actor.id) return fail("You cannot remove your own admin access.");
-
-  const { user } = await import("@/lib/db/schema");
-  const [target] = await db
-    .select({ id: user.id, name: user.name, role: user.role })
-    .from(user)
-    .where(and(eq(user.id, userId), eq(user.role, "admin")))
-    .limit(1);
-
-  if (!target) return fail("That admin no longer exists.");
-
-  const [{ n: adminCount }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(user)
-    .where(eq(user.role, "admin"));
-
-  if (adminCount <= 1) return fail("You cannot remove the last admin.");
+  const target = await findMember(actor.organizationId, userId);
+  if (!target) return fail("That user no longer exists.");
+  if (target.role !== "customer") return fail("That user is already on the team.");
+  if (target.suspendedAt) return fail("Restore that account before adding it to the team.");
 
   await db.transaction(async (tx) => {
-    // Demote rather than delete: their tickets and history stay intact.
     await tx
       .update(user)
-      .set({ role: "customer", updatedAt: new Date() })
-      .where(eq(user.id, userId));
+      .set({ role: "agent", updatedAt: new Date() })
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, userId)));
 
     await tx.insert(activityLog).values({
       id: randomUUID(),
@@ -628,7 +653,56 @@ export async function removeAdmin(userId: string): Promise<ActionResult> {
       actorId: actor.id,
       actorName: actor.name,
       kind: "admin",
-      action: "removed admin access for",
+      action: "added to the team as an agent:",
+      target: target.name,
+      href: "/admin/admins",
+      createdAt: new Date(),
+    });
+  });
+
+  await revalidateTenantPath("/admin/admins");
+  await revalidateTenantPath("/admin/users");
+  await revalidateTenantPath("/admin/activity");
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Switches a teammate between admin and agent. Owner or admin only; nobody
+ * changes their own role, and the owner's role is never changed here
+ * (ownership is transferred, a later step).
+ */
+export async function setStaffRole(
+  userId: string,
+  role: AssignableStaffRole,
+): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requirePeopleManager();
+  } catch {
+    return fail("Only owners and admins can change roles.");
+  }
+
+  if (!ASSIGNABLE_STAFF_ROLES.includes(role)) return fail("Unknown role.");
+  if (userId === actor.id) return fail("You cannot change your own role.");
+
+  const target = await findMember(actor.organizationId, userId);
+  if (!target || target.role === "customer") return fail("That teammate no longer exists.");
+  if (target.role === "owner") return fail("The owner's role cannot be changed.");
+  if (target.role === role) return { ok: true, data: undefined };
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(user)
+      .set({ role, updatedAt: new Date() })
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, userId)));
+
+    await tx.insert(activityLog).values({
+      id: randomUUID(),
+      organizationId: actor.organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      kind: "admin",
+      action: `changed the role to ${roleLabel(role)} for`,
       target: target.name,
       href: "/admin/admins",
       createdAt: new Date(),
@@ -640,8 +714,58 @@ export async function removeAdmin(userId: string): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
+/**
+ * Removes a teammate from the team. Owner or admin only. Demotes to customer
+ * rather than deleting: their account, tickets and history stay intact.
+ */
+export async function removeFromTeam(userId: string): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requirePeopleManager();
+  } catch {
+    return fail("Only owners and admins can remove teammates.");
+  }
+
+  if (userId === actor.id) return fail("You cannot remove yourself from the team.");
+
+  const target = await findMember(actor.organizationId, userId);
+  if (!target || target.role === "customer") return fail("That teammate no longer exists.");
+  if (target.role === "owner") return fail("The owner cannot be removed from the team.");
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(user)
+      .set({ role: "customer", updatedAt: new Date() })
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, userId)));
+
+    // Tickets they owned go back to the unassigned pool rather than pointing
+    // at someone who can no longer open them.
+    await tx
+      .update(tickets)
+      .set({ assigneeId: null })
+      .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.assigneeId, userId)));
+
+    await tx.insert(activityLog).values({
+      id: randomUUID(),
+      organizationId: actor.organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      kind: "admin",
+      action: "removed from the team:",
+      target: target.name,
+      href: "/admin/admins",
+      createdAt: new Date(),
+    });
+  });
+
+  await revalidateTenantPath("/admin/admins");
+  await revalidateTenantPath("/admin/tickets");
+  await revalidateTenantPath("/admin/activity");
+  return { ok: true, data: undefined };
+}
+
 /* ------------------------------------------------------------------ */
-/* Notifications                                                       */
+/* Notifications (all)                                                 */
 /* ------------------------------------------------------------------ */
 
 export async function markNotificationsRead(): Promise<ActionResult> {
@@ -655,113 +779,16 @@ export async function markNotificationsRead(): Promise<ActionResult> {
   await db
     .update(notifications)
     .set({ read: true })
-    .where(and(eq(notifications.userId, actor.id), eq(notifications.read, false)));
+    .where(
+      and(
+        eq(notifications.organizationId, actor.organizationId),
+        eq(notifications.userId, actor.id),
+        eq(notifications.read, false),
+      ),
+    );
 
   await revalidateTenantPath("/dashboard/notifications");
   await revalidateTenantPath("/admin");
-  return { ok: true, data: undefined };
-}
-
-/* ------------------------------------------------------------------ */
-/* Admin: contact messages                                             */
-/* ------------------------------------------------------------------ */
-
-/** Marks a contact-form message handled (or reopens it). Admin only. */
-export async function setMessageHandled(
-  messageId: string,
-  handled: boolean,
-): Promise<ActionResult> {
-  let actor;
-  try {
-    actor = await requireAdmin();
-  } catch {
-    return fail("Only admins can update messages.");
-  }
-
-  const { contactMessages } = await import("@/lib/db/schema");
-
-  const [row] = await db
-    .select({ id: contactMessages.id, name: contactMessages.name })
-    .from(contactMessages)
-    .where(eq(contactMessages.id, messageId))
-    .limit(1);
-
-  if (!row) return fail("That message no longer exists.");
-
-  await db
-    .update(contactMessages)
-    .set({ handledAt: handled ? new Date() : null })
-    .where(eq(contactMessages.id, messageId));
-
-  await db.insert(activityLog).values({
-    id: randomUUID(),
-    organizationId: actor.organizationId,
-    actorId: actor.id,
-    actorName: actor.name,
-    kind: "admin",
-    action: handled ? "handled message from" : "reopened message from",
-    target: row.name,
-    href: "/admin/messages",
-    createdAt: new Date(),
-  });
-
-  await revalidateTenantPath("/admin/messages");
-  await revalidateTenantPath("/admin/activity");
-  return { ok: true, data: undefined };
-}
-
-/* ------------------------------------------------------------------ */
-/* Admin: promote a customer to admin                                  */
-/* ------------------------------------------------------------------ */
-
-/**
- * Grants admin access to an existing customer.
- *
- * Promotion is deliberately the only path: there is no invitation flow or email
- * provider, so "invite" would be a promise the app cannot keep. An admin picks
- * someone who already has an account.
- */
-export async function promoteToAdmin(userId: string): Promise<ActionResult> {
-  let actor;
-  try {
-    actor = await requireAdmin();
-  } catch {
-    return fail("Only admins can promote users.");
-  }
-
-  const { user } = await import("@/lib/db/schema");
-  const [target] = await db
-    .select({ id: user.id, name: user.name, role: user.role, suspendedAt: user.suspendedAt })
-    .from(user)
-    .where(eq(user.id, userId))
-    .limit(1);
-
-  if (!target) return fail("That user no longer exists.");
-  if (target.role === "admin") return fail("That user is already an admin.");
-  if (target.suspendedAt) return fail("Restore that account before making it an admin.");
-
-  await db.transaction(async (tx) => {
-    await tx
-      .update(user)
-      .set({ role: "admin", updatedAt: new Date() })
-      .where(eq(user.id, userId));
-
-    await tx.insert(activityLog).values({
-      id: randomUUID(),
-      organizationId: actor.organizationId,
-      actorId: actor.id,
-      actorName: actor.name,
-      kind: "admin",
-      action: "granted admin access to",
-      target: target.name,
-      href: "/admin/admins",
-      createdAt: new Date(),
-    });
-  });
-
-  await revalidateTenantPath("/admin/admins");
-  await revalidateTenantPath("/admin/users");
-  await revalidateTenantPath("/admin/activity");
   return { ok: true, data: undefined };
 }
 
@@ -776,7 +803,13 @@ export async function markNotificationRead(id: string): Promise<ActionResult> {
   await db
     .update(notifications)
     .set({ read: true })
-    .where(and(eq(notifications.id, id), eq(notifications.userId, actor.id)));
+    .where(
+      and(
+        eq(notifications.organizationId, actor.organizationId),
+        eq(notifications.id, id),
+        eq(notifications.userId, actor.id),
+      ),
+    );
 
   await revalidateTenantPath("/dashboard/notifications");
   await revalidateTenantPath("/admin/notifications");

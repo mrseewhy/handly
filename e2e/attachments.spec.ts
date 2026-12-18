@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, signIn, signOut, stamp } from "./helpers";
+import { createTicket, gotoReady, signIn, signOut, stamp } from "./helpers";
 
 /**
  * Attachments are stored as bytes in Postgres and served through a route
@@ -11,7 +11,7 @@ test.describe("attachments", () => {
   test("a customer can attach a file and download it", async ({ page }) => {
     const subject = `With attachment ${stamp()}`;
     await signIn(page, "alex");
-    await page.goto("/dashboard/tickets/new");
+    await gotoReady(page, "/dashboard/tickets/new");
 
     await page.getByLabel("Subject").fill(subject);
     await page.getByLabel("Description").fill(
@@ -59,7 +59,7 @@ test.describe("attachments", () => {
     const subject = `Large attachment ${stamp()}`;
     const bytes = Buffer.alloc(3 * 1024 * 1024, "a");
     await signIn(page, "alex");
-    await page.goto("/dashboard/tickets/new");
+    await gotoReady(page, "/dashboard/tickets/new");
 
     await page.getByLabel("Subject").fill(subject);
     await page.getByLabel("Description").fill(
@@ -90,7 +90,7 @@ test.describe("attachments", () => {
 
   test("an oversized file is rejected before upload", async ({ page }) => {
     await signIn(page, "alex");
-    await page.goto("/dashboard/tickets/new");
+    await gotoReady(page, "/dashboard/tickets/new");
 
     // MAX_ATTACHMENT_BYTES is 10 MB; 11 MB must be refused client-side.
     await page.locator('input[type="file"]').setInputFiles({
@@ -120,7 +120,7 @@ test.describe("attachments", () => {
 
     await signOut(page);
     await signIn(page, "admin");
-    await page.goto(`/admin/tickets/${id}`);
+    await gotoReady(page, `/admin/tickets/${id}`);
 
     await page.getByRole("checkbox", { name: /internal note/i }).check();
     await page.locator("#reply").fill(secretText);

@@ -21,6 +21,7 @@ Pure logic, no database, no session.
 | `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
+| `tests/roles.test.ts` | Unknown roles fall back to customer; staff and people-manager permissions; landing pages; labels |
 | `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
 | `tests/ai-scoring.test.ts` | The evaluation scorer itself: tolerances, floors, whole-word name matching, promise detection |
@@ -62,6 +63,8 @@ e2e/account.spec.ts      notifications, contact inbox, profile, password, deleti
 e2e/console.spec.ts      no console errors, no nested anchors
 e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspace, host-only session
 e2e/workspace-accounts.spec.ts  one email in two workspaces, no cross-workspace sign-in, suspension ends sessions
+e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or attachments (and vice versa), even where ids collide
+e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
 ```
 
 Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);
@@ -73,6 +76,13 @@ first: Next refuses a second dev server in the same folder.
 `e2e/global-setup.ts` derives `<db>_e2e` from `DATABASE_URL`, drops and recreates
 it, runs the real migrations, then the real seed. The demo database is never
 touched. Override with `E2E_DATABASE_URL` if your provider forbids `CREATE DATABASE`.
+
+### Wait for hydration before typing
+
+React ignores input typed into a server-rendered form before it hydrates, and
+under load that window is long. `components/hydration-marker.tsx` sets
+`<html data-hydrated="true">` once React runs; use `gotoReady(page, url)` (or
+`waitForHydration(page)`) from `e2e/helpers.ts` before filling any form.
 
 ### Two things to know before adding tests
 

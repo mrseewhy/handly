@@ -3,14 +3,14 @@ import { listNotifications } from "@/lib/data/dal/people";
 import { MarkAllReadButton } from "@/components/layout/mark-all-read";
 import { NotificationList } from "@/components/notifications/notification-list";
 import { PageHeader } from "@/components/ui/page-header";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 
 export const metadata: Metadata = {
   title: "Notifications · Handly admin",
 };
 
 export default async function AdminNotificationsPage() {
-  await requireAdminPage();
+  await requireStaffPage();
   const notifications = await listNotifications(50);
   const unread = notifications.filter((n) => !n.read).length;
 

@@ -18,7 +18,7 @@ import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Pagination } from "@/components/ui/pagination";
 import { Avatar } from "@/components/ui/avatar";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 
 export const metadata: Metadata = {
   title: "Activity log · Handly admin",
@@ -39,7 +39,7 @@ export default async function ActivityLogPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await requireAdminPage();
+  await requireStaffPage();
   const params = await searchParams;
   const result = await listActivity(params.page);
 

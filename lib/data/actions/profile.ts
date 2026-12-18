@@ -34,7 +34,7 @@ export async function updateProfile(input: { name: string }): Promise<ActionResu
   await db
     .update(user)
     .set({ name, updatedAt: new Date() })
-    .where(eq(user.id, actor.id));
+    .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, actor.id)));
 
   // The shell shows the name, so refresh the areas that render it.
   await revalidateTenantPath("/dashboard/settings");
@@ -110,12 +110,21 @@ export async function deleteOwnAccount(input: {
 
   if (!input.password) return { ok: false, error: "Enter your password to confirm." };
 
+  // A workspace always has exactly one owner (docs/multi-tenancy.md §6).
+  if (actor.role === "owner") {
+    return {
+      ok: false,
+      error: "You own this workspace, so your account cannot be deleted yet. Ownership transfer is coming.",
+    };
+  }
+
   const { tickets, user } = await import("@/lib/db/schema");
   const [{ n: active }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(tickets)
     .where(
       and(
+        eq(tickets.organizationId, actor.organizationId),
         eq(tickets.creatorId, actor.id),
         notInArray(tickets.status, ["resolved", "closed"]),
       ),

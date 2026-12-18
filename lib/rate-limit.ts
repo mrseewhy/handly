@@ -1,6 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { hostnameOf } from "@/lib/tenant-host";
 
 /**
  * Minimal in-memory rate limiter.
@@ -76,5 +77,8 @@ export async function clientKey(scope: string): Promise<string> {
   const h = await headers();
   const forwarded = h.get("x-forwarded-for");
   const ip = forwarded?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
-  return `${scope}:${ip}`;
+  // Keyed by host as well, so attempts against one workspace (acme.handly.com)
+  // never use up another workspace's allowance from the same network.
+  const host = hostnameOf(h.get("host") ?? "") || "unknown";
+  return `${scope}:${host}:${ip}`;
 }

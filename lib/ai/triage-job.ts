@@ -27,7 +27,7 @@ export async function triageTicket({
   ticketId: string;
 }): Promise<void> {
   if (!isAiConfigured()) return;
-  const ticket = await getTicketForAi(ticketId);
+  const ticket = await getTicketForAi(organizationId, ticketId);
   if (!ticket) return;
 
   try {

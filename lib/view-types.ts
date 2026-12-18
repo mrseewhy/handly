@@ -44,8 +44,13 @@ export interface TicketReply {
   createdAt: string;
 }
 
-/** Mirrors the database: admins are "admin", everyone else is "customer". */
-export type PersonRole = "customer" | "admin";
+import type { Role } from "@/lib/roles";
+
+/** A person's role in their workspace: owner, admin, agent or customer (lib/roles.ts). */
+export type PersonRole = Role;
+
+/** Which area a shell renders: the staff area (/admin) or the customer area (/dashboard). */
+export type ShellArea = "admin" | "customer";
 
 export interface Person {
   id: string;

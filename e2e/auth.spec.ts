@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { USERS, signIn } from "./helpers";
+import { gotoReady, signIn, USERS } from "./helpers";
 
 /**
  * Authentication and authorization.
@@ -29,7 +29,7 @@ test.describe("authentication", () => {
   });
 
   test("wrong password is rejected and the form says so", async ({ page }) => {
-    await page.goto("/sign-in");
+    await gotoReady(page, "/sign-in");
     await page.locator("#signin-email").fill(USERS.alex.email);
     await page.locator("#signin-password").fill("definitely-not-the-password");
     await page.getByRole("button", { name: /sign in/i }).click();
@@ -60,7 +60,6 @@ test.describe("role gating", () => {
       "/admin/tickets",
       "/admin/users",
       "/admin/admins",
-      "/admin/messages",
       "/admin/activity",
       "/admin/notifications",
       "/admin/profile",

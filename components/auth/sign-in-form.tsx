@@ -55,10 +55,9 @@ export function SignInForm({
 
       toast({ tone: "success", title: "Signed in", description: "Welcome back." });
       // Honour `next` (set by proxy.ts when it bounced an anonymous visit),
-      // otherwise land on the area that matches the role. Sending an admin to
+      // otherwise land on the area that matches the role. Sending staff to
       // /dashboard made them pass through the customer shell first.
-      const fallback = result.role === "admin" ? "/admin" : "/dashboard";
-      router.replace(next ?? fallback);
+      router.replace(next ?? result.landing ?? "/dashboard");
       router.refresh();
     });
   }

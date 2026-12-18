@@ -1,19 +1,20 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications, user } from "@/lib/db/schema";
 import type { NotificationTone } from "@/lib/view-types";
+import { isStaff, normaliseRole, STAFF_ROLES } from "@/lib/roles";
 
 /**
  * Notification fan-out.
  *
  * Every notification is created here so the recipient's destination is decided
- * in one place: a customer's copy of an event links into `/dashboard/...`, an
- * admin's into `/admin/...`. Before this existed, links were hard-coded per
- * call-site and an admin could receive a `/dashboard/` link they had no access
- * to (the customer layout redirects admins to `/admin`).
+ * in one place: a customer's copy of an event links into `/dashboard/...`,
+ * staff's into `/admin/...`. Before this existed, links were hard-coded per
+ * call-site and staff could receive a `/dashboard/` link they had no access
+ * to (the customer layout redirects staff to `/admin`).
  */
 
 interface NotifyTx {
@@ -50,7 +51,7 @@ export async function notifyUsers(
   const recipients = dedupe(args.userIds, args.actorId);
   if (recipients.length === 0) return;
 
-  // One query to learn who is an admin, so links point somewhere reachable.
+  // One query to learn who is staff, so links point somewhere reachable.
   const rows = await db
     .select({ id: user.id, role: user.role })
     .from(user)
@@ -65,10 +66,9 @@ export async function notifyUsers(
       userId: row.id,
       title: args.title,
       body: args.body,
-      href:
-        row.role === "admin"
-          ? `/admin/tickets/${args.ticketId}`
-          : `/dashboard/tickets/${args.ticketId}`,
+      href: isStaff(normaliseRole(row.role))
+        ? `/admin/tickets/${args.ticketId}`
+        : `/dashboard/tickets/${args.ticketId}`,
       tone: args.tone ?? "info",
       read: false,
       createdAt: new Date(),
@@ -76,11 +76,17 @@ export async function notifyUsers(
   );
 }
 
-/** Ids of every admin in a workspace, for broadcasts like "a new ticket arrived". */
-export async function adminIds(organizationId: string): Promise<string[]> {
+/** Ids of the workspace's active staff, for broadcasts like "a new ticket arrived". */
+export async function staffIds(organizationId: string): Promise<string[]> {
   const rows = await db
     .select({ id: user.id })
     .from(user)
-    .where(and(eq(user.organizationId, organizationId), eq(user.role, "admin")));
+    .where(
+      and(
+        eq(user.organizationId, organizationId),
+        inArray(user.role, [...STAFF_ROLES]),
+        isNull(user.suspendedAt),
+      ),
+    );
   return rows.map((r) => r.id);
 }

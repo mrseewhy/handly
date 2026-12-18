@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ROOT_URL, TENANT_URL, signIn } from "./helpers";
+import { gotoReady, ROOT_URL, signIn, TENANT_URL } from "./helpers";
 
 /**
  * Host routing for workspaces (step 1 of docs/multi-tenancy.md).
@@ -11,7 +11,7 @@ const SUSPENDED_URL = "http://initech.localhost:3300";
 
 test.describe("workspaces on subdomains", () => {
   test("the root sign-in finds a workspace and sends you to its subdomain", async ({ page }) => {
-    await page.goto(`${ROOT_URL}/sign-in`);
+    await gotoReady(page, `${ROOT_URL}/sign-in`);
     await page.getByLabel("Workspace").fill("acme");
     await page.getByRole("button", { name: "Continue" }).click();
 
@@ -20,7 +20,7 @@ test.describe("workspaces on subdomains", () => {
   });
 
   test("the root sign-in says when a workspace does not exist", async ({ page }) => {
-    await page.goto(`${ROOT_URL}/sign-in`);
+    await gotoReady(page, `${ROOT_URL}/sign-in`);
     await page.getByLabel("Workspace").fill("no-such-workspace");
     await page.getByRole("button", { name: "Continue" }).click();
 

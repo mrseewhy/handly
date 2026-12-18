@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { ShieldCheck, UserPlus } from "lucide-react";
-import { listAdmins } from "@/lib/data/dal/people";
+import { listTeam } from "@/lib/data/dal/people";
 import { formatDate } from "@/lib/format";
 import { Breadcrumbs } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Avatar, Badge } from "@/components/ui/avatar";
-import { AdminRowActions } from "@/components/admin/admin-row-actions";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { TeamRowActions } from "@/components/admin/team-row-actions";
+import { requirePeopleManagerPage } from "@/lib/data/dal/session";
+import { roleLabel } from "@/lib/roles";
 
 export const metadata: Metadata = {
-  title: "Admins · Handly admin",
+  title: "Team · Handly admin",
 };
 
 const statusBadge: Record<string, string> = {
@@ -20,28 +20,29 @@ const statusBadge: Record<string, string> = {
   suspended: "text-danger bg-danger-subtle",
 };
 
-export default async function ManageAdminsPage() {
-  await requireAdminPage();
-  const adminAdmins = await listAdmins();
+/** The workspace's team: owner, admins and agents. Owner or admin only. */
+export default async function TeamPage() {
+  const viewer = await requirePeopleManagerPage();
+  const team = await listTeam();
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Admins"
-        description="Teammates who can view queues, reply to customers, and manage settings."
+        title="Team"
+        description="Everyone who works this workspace's queue. Owners and admins also manage customers and the team."
       />
 
       <Breadcrumbs
         items={[
           { label: "Dashboard", href: "/admin" },
-          { label: "Admins" },
+          { label: "Team" },
         ]}
       />
 
       <Card>
         <CardContent className="p-0">
           <table className="w-full text-sm">
-            <caption className="sr-only">Admin team members</caption>
+            <caption className="sr-only">Team members</caption>
             <thead>
               <tr className="bg-surface-muted text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <th scope="col" className="px-4 py-2.5">Name</th>
@@ -53,7 +54,7 @@ export default async function ManageAdminsPage() {
               </tr>
             </thead>
             <tbody>
-              {adminAdmins.map((admin) => (
+              {team.map((admin) => (
                 <tr key={admin.id} className="border-t border-border hover:bg-surface-muted">
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
@@ -65,7 +66,7 @@ export default async function ManageAdminsPage() {
                     </span>
                   </td>
                   <td className="hidden px-4 py-3 md:table-cell">
-                    <span className="text-[13px]">Support admin</span>
+                    <span className="text-[13px]">{roleLabel(admin.role)}</span>
                   </td>
                   <td className="px-4 py-3">
                     <Badge className={statusBadge[admin.status]}>
@@ -80,7 +81,10 @@ export default async function ManageAdminsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">
-                      <AdminRowActions admin={admin} />
+                      {/* Nobody changes the owner, or themselves. */}
+                      {admin.role !== "owner" && admin.id !== viewer.id && (
+                        <TeamRowActions member={admin} />
+                      )}
                     </span>
                   </td>
                 </tr>
@@ -90,29 +94,25 @@ export default async function ManageAdminsPage() {
         </CardContent>
       </Card>
 
-      {/* Invite panel */}
+      {/* Staff invitations arrive in step 5 of docs/multi-tenancy.md. */}
       <Card>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle text-primary">
-              <UserPlus className="h-4 w-4" aria-hidden />
-            </span>
-            <div>
-              <p className="text-sm font-medium">Invite a new admin</p>
-              <p className="text-[13px] text-muted-foreground">
-                Invited teammates receive an email with a setup link. Roles and permissions are configurable per admin.
-              </p>
-            </div>
+        <CardContent className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle text-primary">
+            <UserPlus className="h-4 w-4" aria-hidden />
+          </span>
+          <div>
+            <p className="text-sm font-medium">Adding teammates</p>
+            <p className="text-[13px] text-muted-foreground">
+              Email invitations are coming. For now, anyone with an account in this workspace can be
+              made an agent from the Users page, then an admin here.
+            </p>
           </div>
-          <Button variant="secondary" size="md" className="shrink-0">
-            Send invite
-          </Button>
         </CardContent>
       </Card>
 
       <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
         <ShieldCheck className="h-4 w-4 text-success" aria-hidden />
-        Admin actions are recorded in the activity log.
+        Team changes are recorded in the activity log.
       </p>
     </div>
   );

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getTicket, listTicketReplies } from "@/lib/data/dal/tickets";
 import { listTicketAttachments } from "@/lib/data/dal/attachments";
 import { AttachmentList } from "@/components/tickets/attachment-list";
-import { listAdmins } from "@/lib/data/dal/people";
+import { listAssignableStaff } from "@/lib/data/dal/people";
 import { AdminReplyForm, TicketPropertiesForm } from "@/components/admin/ticket-controls";
 import { formatDateTime, slaPercentUsed } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/ticket-config";
@@ -15,7 +15,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { SlaMeter } from "@/components/ui/sla";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/status-badges";
 import { TicketThread } from "@/components/tickets/ticket-thread";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 import { getLatestTriage } from "@/lib/data/dal/ai";
 import { isAiConfigured } from "@/lib/ai/gemini";
 import { AiTriageCard } from "@/components/admin/ai-triage-card";
@@ -33,19 +33,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function AdminTicketDetailPage({ params }: PageProps) {
-  await requireAdminPage();
+  const actor = await requireStaffPage();
   const { displayId } = await params;
   const ticket = await getTicket(decodeURIComponent(displayId));
   if (!ticket) notFound();
 
-  const [replies, admins, attachments, triage] = await Promise.all([
+  const [replies, agents, attachments, triage] = await Promise.all([
     listTicketReplies(ticket.id),
-    listAdmins(),
+    listAssignableStaff(),
     listTicketAttachments(ticket.id),
-    getLatestTriage(ticket.id),
+    getLatestTriage(actor.organizationId, ticket.id),
   ]);
   const aiEnabled = isAiConfigured();
-  const agents = admins.map((a) => ({ id: a.id, name: a.name }));
 
   return (
     <div className="space-y-6">

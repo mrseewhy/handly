@@ -23,14 +23,29 @@ export interface TriageView {
   createdAt: string;
 }
 
-/** Latest triage suggestion for a ticket. Callers must already be admins. */
-export async function getLatestTriage(ticketId: string): Promise<TriageView | null> {
+/*
+ * Every function here takes the workspace explicitly and filters on it. They
+ * are called from staff-only server actions (with the actor's workspace) and
+ * from the background triage job (with the ticket's workspace).
+ */
+
+/** Latest triage suggestion for a ticket. Callers must already be staff. */
+export async function getLatestTriage(
+  organizationId: string,
+  ticketId: string,
+): Promise<TriageView | null> {
   let row;
   try {
     [row] = await db
       .select()
       .from(aiSuggestions)
-      .where(and(eq(aiSuggestions.ticketId, ticketId), eq(aiSuggestions.kind, "triage")))
+      .where(
+        and(
+          eq(aiSuggestions.organizationId, organizationId),
+          eq(aiSuggestions.ticketId, ticketId),
+          eq(aiSuggestions.kind, "triage"),
+        ),
+      )
       .orderBy(desc(aiSuggestions.createdAt))
       .limit(1);
   } catch (error) {
@@ -79,6 +94,7 @@ export async function saveSuggestion(input: {
 }
 
 export async function decideSuggestion(
+  organizationId: string,
   id: string,
   status: "applied" | "dismissed",
   actorId: string,
@@ -97,11 +113,21 @@ export async function decideSuggestion(
           }
         : {}),
     })
-    .where(and(eq(aiSuggestions.id, id), eq(aiSuggestions.status, "pending")));
+    .where(
+      and(
+        eq(aiSuggestions.organizationId, organizationId),
+        eq(aiSuggestions.id, id),
+        eq(aiSuggestions.status, "pending"),
+      ),
+    );
 }
 
-export async function getSuggestion(id: string) {
-  const [row] = await db.select().from(aiSuggestions).where(eq(aiSuggestions.id, id)).limit(1);
+export async function getSuggestion(organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(aiSuggestions)
+    .where(and(eq(aiSuggestions.organizationId, organizationId), eq(aiSuggestions.id, id)))
+    .limit(1);
   return row ?? null;
 }
 
@@ -109,7 +135,7 @@ export async function getSuggestion(id: string) {
 /* Inputs for the model                                                */
 /* ------------------------------------------------------------------ */
 
-export async function getTicketForAi(ticketId: string) {
+export async function getTicketForAi(organizationId: string, ticketId: string) {
   const [ticket] = await db
     .select({
       id: tickets.id,
@@ -121,7 +147,7 @@ export async function getTicketForAi(ticketId: string) {
       creatorEmail: tickets.creatorEmail,
     })
     .from(tickets)
-    .where(eq(tickets.id, ticketId))
+    .where(and(eq(tickets.organizationId, organizationId), eq(tickets.id, ticketId)))
     .limit(1);
   return ticket ?? null;
 }
@@ -130,12 +156,13 @@ export async function getTicketForAi(ticketId: string) {
  * The customer-visible thread. Internal notes are left out on purpose: a draft
  * is written for the customer, so staff-only content must never be its source.
  */
-export async function getPublicThread(ticketId: string) {
+export async function getPublicThread(organizationId: string, ticketId: string) {
   const rows = await db
     .select({ kind: ticketReplies.kind, body: ticketReplies.body })
     .from(ticketReplies)
     .where(
       and(
+        eq(ticketReplies.organizationId, organizationId),
         eq(ticketReplies.ticketId, ticketId),
         inArray(ticketReplies.kind, ["customer", "agent"]),
       ),
@@ -161,8 +188,12 @@ export interface SimilarTickets {
  * ("invoice", "reset link", "export"), the data already lives in Postgres, and
  * it needs no second provider or vector store. Everything returned is redacted,
  * because these tickets belong to other customers.
+ *
+ * Only this workspace's tickets: another company's support history must never
+ * reach a draft (docs/multi-tenancy.md §9.1).
  */
 export async function findSimilarResolved(
+  organizationId: string,
   ticket: { id: string; subject: string; description: string },
   limit = 3,
 ): Promise<SimilarTickets> {
@@ -183,6 +214,7 @@ export async function findSimilarResolved(
     .from(tickets)
     .where(
       and(
+        eq(tickets.organizationId, organizationId),
         inArray(tickets.status, ["resolved", "closed"]),
         sql`${tickets.id} <> ${ticket.id}`,
         sql`${doc} @@ ${query}`,
@@ -204,6 +236,7 @@ export async function findSimilarResolved(
     .from(ticketReplies)
     .where(
       and(
+        eq(ticketReplies.organizationId, organizationId),
         inArray(
           ticketReplies.ticketId,
           matches.map((m) => m.id),

@@ -10,7 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { SlaBadge } from "@/components/ui/sla";
 import { PriorityInline, StatusBadge } from "@/components/tickets/status-badges";
 import Link from "next/link";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 
 export const metadata: Metadata = {
   title: "Unanswered tickets · Handly admin",
@@ -21,7 +21,7 @@ export default async function UnansweredTicketsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await requireAdminPage();
+  await requireStaffPage();
   const params = await searchParams;
   const result = await listUnansweredTickets(params.page);
   const unansweredTickets = result.items;

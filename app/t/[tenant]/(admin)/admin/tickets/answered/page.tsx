@@ -4,7 +4,7 @@ import { Breadcrumbs } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { TicketList } from "@/components/tickets/ticket-list";
 import { Pagination } from "@/components/ui/pagination";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 
 export const metadata: Metadata = {
   title: "Answered tickets · Handly admin",
@@ -15,7 +15,7 @@ export default async function AdminAnsweredTicketsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await requireAdminPage();
+  await requireStaffPage();
   const params = await searchParams;
   const result = await listAnsweredTickets(params.page);
 

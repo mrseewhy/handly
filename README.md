@@ -24,9 +24,10 @@ npm run dev               # http://localhost:3000
 
 Handly is multi-tenant: the root domain serves marketing, and each organisation
 has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
-resolve `*.localhost` without a hosts-file change); sign in there with the demo
-accounts the seed prints. `http://initech.localhost:3000` shows a suspended
-workspace. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
+resolve `*.localhost` without a hosts-file change). The seed creates two
+workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
+prints their sign-ins; `http://initech.localhost:3000` shows a suspended
+workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`). See [docs/multi-tenancy.md](docs/multi-tenancy.md).
 
 `GEMINI_API_KEY` is optional; without it the AI features are off.
 

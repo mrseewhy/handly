@@ -22,7 +22,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { SlaBadge } from "@/components/ui/sla";
 import { PriorityInline, StatusBadge } from "@/components/tickets/status-badges";
 import { NOW } from "@/lib/format";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requireStaffPage } from "@/lib/data/dal/session";
 
 export const metadata: Metadata = {
   title: "Dashboard · Handly admin",
@@ -39,7 +39,7 @@ const kindIcon = {
 } as const;
 
 export default async function AdminDashboardPage() {
-  await requireAdminPage();
+  await requireStaffPage();
   const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, sortedActivityLog] =
     await Promise.all([
       getAdminStats(),

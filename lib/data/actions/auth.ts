@@ -3,11 +3,12 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getActor } from "@/lib/data/dal/session";
+import { landingPathFor, normaliseRole } from "@/lib/roles";
 import { getWorkspaceAuth } from "@/lib/data/dal/tenant";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export type AuthResult =
-  | { ok: true; role?: "customer" | "admin" }
+  | { ok: true; landing?: "/admin" | "/dashboard" }
   | { ok: false; error: string };
 
 const WORKSPACE_UNAVAILABLE: AuthResult = {
@@ -20,7 +21,7 @@ const WORKSPACE_UNAVAILABLE: AuthResult = {
 export async function landingPathForCurrentUser(): Promise<string> {
   const actor = await getActor();
   if (!actor) return "/sign-in";
-  return actor.role === "admin" ? "/admin" : "/dashboard";
+  return landingPathFor(actor.role);
 }
 
 export async function signInAction(input: {
@@ -42,20 +43,24 @@ export async function signInAction(input: {
     return { ok: false, error: "Too many sign-in attempts. Wait a few minutes and try again." };
   }
 
+  let role: string | null | undefined;
   try {
-    await auth.api.signInEmail({
+    const result = await auth.api.signInEmail({
       body: { email, password: input.password },
       headers: await headers(),
     });
+    role = (result.user as { role?: string | null }).role;
   } catch {
     // Deliberately vague: do not reveal whether the email exists.
     return { ok: false, error: "That email and password combination is not valid." };
   }
 
-  // The client needs the role to pick a landing page: sending an admin to
-  // /dashboard means landing in the customer area before being redirected.
-  const actor = await getActor();
-  return { ok: true, role: actor?.role ?? "customer" };
+  // The client needs the landing page: sending staff to /dashboard means
+  // landing in the customer area before being redirected. Taken from the
+  // sign-in result, not getActor(): that would read the *incoming* cookie,
+  // and if it belonged to a deleted or expired session Better Auth would
+  // clear the session cookie in this same response, undoing the sign-in.
+  return { ok: true, landing: landingPathFor(normaliseRole(role)) };
 }
 
 export async function signUpAction(input: {

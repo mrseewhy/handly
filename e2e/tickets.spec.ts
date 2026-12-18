@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createTicket, fillUntilEnabled, signIn, signOut, stamp } from "./helpers";
+import { createTicket, fillUntilEnabled, gotoReady, signIn, signOut, stamp } from "./helpers";
 
 /**
  * The core support journey: a customer raises a ticket, an admin answers it,
@@ -31,7 +31,7 @@ test.describe("ticket lifecycle", () => {
 
   test("validation blocks an empty ticket", async ({ page }) => {
     await signIn(page, "alex");
-    await page.goto("/dashboard/tickets/new");
+    await gotoReady(page, "/dashboard/tickets/new");
 
     await page.getByRole("button", { name: /submit ticket/i }).click();
 
@@ -73,7 +73,7 @@ test.describe("ticket lifecycle", () => {
 
     await signOut(page);
     await signIn(page, "admin");
-    await page.goto(`/admin/tickets/${id}`);
+    await gotoReady(page, `/admin/tickets/${id}`);
 
     const reply = `We have updated your billing period ${stamp()}.`;
     const send = page.getByRole("button", { name: /send reply/i });
@@ -100,7 +100,7 @@ test.describe("ticket lifecycle", () => {
 
     await signOut(page);
     await signIn(page, "admin");
-    await page.goto(`/admin/tickets/${id}`);
+    await gotoReady(page, `/admin/tickets/${id}`);
 
     // The internal-note control is a checkbox that switches the composer mode.
     await page.getByRole("checkbox", { name: /internal note/i }).check();
@@ -129,7 +129,7 @@ test.describe("ticket lifecycle", () => {
 
     await signOut(page);
     await signIn(page, "admin");
-    await page.goto(`/admin/tickets/${id}`);
+    await gotoReady(page, `/admin/tickets/${id}`);
 
     // By id: getByLabel(/status/i) also matches the status badge, which is not
     // a form control.

@@ -13,17 +13,41 @@ export const ROOT_URL = "http://localhost:3300";
 /** The seeded workspace every other test runs in (playwright baseURL). */
 export const TENANT_URL = "http://acme.localhost:3300";
 
+/** The second seeded workspace, with its own people and tickets. */
+export const GLOBEX_URL = "http://globex.localhost:3300";
+
 export const USERS = {
+  /** Acme's owner. */
   admin: { email: "admin@handly.app", password: "handly-demo-2026" },
+  /** Acme's agent: staff, but cannot manage people. */
+  agent: { email: "agent@handly.app", password: "handly-demo-2026" },
+  /** Globex's owner. Sign in on GLOBEX_URL. */
+  grace: { email: "grace@globex.test", password: "handly-demo-2026" },
+  /** Globex's customer. Sign in on GLOBEX_URL. */
+  priya: { email: "priya@example.com", password: "handly-demo-2026" },
   alex: { email: "alex@brightpath.io", password: "handly-demo-2026" },
   dana: { email: "dana@northwind.co", password: "handly-demo-2026" },
 } as const;
 
 /** Signs in via the UI and waits until the destination renders. */
-export async function signIn(page: Page, who: keyof typeof USERS) {
-  // Wait for the page to settle: typing before React hydrates is lost, and
-  // submitting then sends the form as a plain GET with the credentials in the URL.
-  await page.goto("/sign-in", { waitUntil: "networkidle" });
+/**
+ * Waits until React has hydrated the current page (components/hydration-marker.tsx).
+ * Typing into a form before then is silently ignored by React.
+ */
+export async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true", null, {
+    timeout: 60_000,
+  });
+}
+
+/** page.goto, then wait for hydration: use before interacting with a form. */
+export async function gotoReady(page: Page, url: string) {
+  await page.goto(url);
+  await waitForHydration(page);
+}
+
+export async function signIn(page: Page, who: keyof typeof USERS, origin = "") {
+  await gotoReady(page, `${origin}/sign-in`);
   // By id, not label: the "Show password" toggle also matches /Password/.
   await page.locator("#signin-email").fill(USERS[who].email);
   await page.locator("#signin-password").fill(USERS[who].password);
@@ -79,7 +103,7 @@ export async function createTicket(
     priority?: string;
   },
 ): Promise<string> {
-  await page.goto("/dashboard/tickets/new");
+  await gotoReady(page, "/dashboard/tickets/new");
   await page.getByLabel("Subject").fill(opts.subject);
   await page.getByLabel("Description").fill(opts.description);
   // Category is required: the form's `rules.choice` blocks submit without it.
@@ -115,6 +139,7 @@ export async function fillUntilEnabled(
   value: string,
   ready: ReturnType<Page["getByRole"]>,
 ) {
+  await waitForHydration(page);
   await expect(async () => {
     await page.locator(field).fill(value);
     await expect(ready).toBeEnabled({ timeout: 1_000 });

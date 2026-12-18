@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidateTenantPath } from "@/lib/data/revalidate";
-import { requireAdmin } from "@/lib/data/dal/session";
+import { requireStaff } from "@/lib/data/dal/session";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   decideSuggestion,
@@ -24,14 +24,15 @@ import { updateTicket, type ActionResult } from "@/lib/data/actions/tickets";
 export async function rerunTriage(ticketId: string): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Only admins can run triage." };
   }
   if (!isAiConfigured()) {
     return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
   }
-  const limit = rateLimit(`ai-triage:${ticketId}`, { limit: 5, windowMs: 60_000 });
+  // Per workspace and ticket: HND-12 exists in every workspace.
+  const limit = rateLimit(`ai-triage:${actor.organizationId}:${ticketId}`, { limit: 5, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
 
   await triageTicket({ organizationId: actor.organizationId, ticketId });
@@ -46,12 +47,12 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
 export async function applyTriage(suggestionId: string): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Only admins can apply triage." };
   }
 
-  const row = await getSuggestion(suggestionId);
+  const row = await getSuggestion(actor.organizationId, suggestionId);
   if (!row || row.kind !== "triage" || row.status !== "pending" || !row.payload) {
     return { ok: false, error: "That suggestion is no longer available." };
   }
@@ -64,7 +65,7 @@ export async function applyTriage(suggestionId: string): Promise<ActionResult> {
   });
   if (!result.ok) return result;
 
-  await decideSuggestion(suggestionId, "applied", actor.id);
+  await decideSuggestion(actor.organizationId, suggestionId, "applied", actor.id);
   await revalidateTenantPath(`/admin/tickets/${row.ticketId}`);
   return { ok: true, data: undefined };
 }
@@ -72,14 +73,14 @@ export async function applyTriage(suggestionId: string): Promise<ActionResult> {
 export async function dismissTriage(suggestionId: string): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Only admins can dismiss triage." };
   }
-  const row = await getSuggestion(suggestionId);
+  const row = await getSuggestion(actor.organizationId, suggestionId);
   if (!row) return { ok: false, error: "That suggestion is no longer available." };
 
-  await decideSuggestion(suggestionId, "dismissed", actor.id);
+  await decideSuggestion(actor.organizationId, suggestionId, "dismissed", actor.id);
   await revalidateTenantPath(`/admin/tickets/${row.ticketId}`);
   return { ok: true, data: undefined };
 }
@@ -93,7 +94,7 @@ export type DraftResult = CheckedDraft & { suggestionId: string };
 export async function draftReply(ticketId: string): Promise<ActionResult<DraftResult>> {
   let actor;
   try {
-    actor = await requireAdmin();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Only admins can draft replies." };
   }
@@ -103,12 +104,12 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
   const limit = rateLimit(`ai-draft:${actor.id}`, { limit: 10, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Too many drafts. Try again in ${limit.retryAfter}s.` };
 
-  const ticket = await getTicketForAi(ticketId);
+  const ticket = await getTicketForAi(actor.organizationId, ticketId);
   if (!ticket) return { ok: false, error: "That ticket no longer exists." };
 
   const [thread, similar] = await Promise.all([
-    getPublicThread(ticketId),
-    findSimilarResolved(ticket),
+    getPublicThread(actor.organizationId, ticketId),
+    findSimilarResolved(actor.organizationId, ticket),
   ]);
 
   try {
@@ -163,16 +164,16 @@ export async function markDraftUsed(
   sentBody?: string,
 ): Promise<void> {
   try {
-    const actor = await requireAdmin();
+    const actor = await requireStaff();
     let sentUnchanged: boolean | undefined;
     if (used && sentBody !== undefined) {
-      const row = await getSuggestion(suggestionId);
+      const row = await getSuggestion(actor.organizationId, suggestionId);
       const reply = (row?.payload as CheckedDraft | null)?.reply;
       if (row?.kind === "draft" && reply !== undefined) {
         sentUnchanged = sentBody.trim() === reply.trim();
       }
     }
-    await decideSuggestion(suggestionId, used ? "applied" : "dismissed", actor.id, {
+    await decideSuggestion(actor.organizationId, suggestionId, used ? "applied" : "dismissed", actor.id, {
       sentUnchanged,
     });
   } catch {

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { formatRelativeTime } from "@/lib/format";
 import type { AppNotification } from "@/lib/view-types";
-import type { PersonRole } from "@/lib/view-types";
+import type { ShellArea } from "@/lib/view-types";
 
 function remapUserHref(href: string): string {
   if (href.startsWith("/tickets/")) {
@@ -29,7 +29,7 @@ const toneColor = {
   danger: "text-danger",
 } as const;
 
-function NotificationList({ items, role }: { items: AppNotification[]; role: PersonRole }) {
+function NotificationList({ items, role }: { items: AppNotification[]; role: ShellArea }) {
   if (items.length === 0) {
     return <p className="px-3 py-6 text-center text-sm text-muted-foreground">You are all caught up.</p>;
   }
@@ -64,7 +64,7 @@ export function NotificationsButton({
   items,
   className,
 }: {
-  role: PersonRole;
+  role: ShellArea;
   /** Server-provided for the signed-in user. */
   items: AppNotification[];
   className?: string;

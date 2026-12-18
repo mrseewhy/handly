@@ -3,9 +3,10 @@ import { connection } from "next/server";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { getActor } from "@/lib/data/dal/session";
 import { listNotifications } from "@/lib/data/dal/people";
+import { isStaff } from "@/lib/roles";
 
 /**
- * Customer area. Requires a session; admins are redirected to their own
+ * Customer area. Requires a session; staff are redirected to their own
  * dashboard so the two shells never mix.
  */
 export default async function UserDashboardLayout({
@@ -19,7 +20,7 @@ export default async function UserDashboardLayout({
 
   const actor = await getActor();
   if (!actor) redirect("/sign-in?next=/dashboard");
-  if (actor.role === "admin") redirect("/admin");
+  if (isStaff(actor.role)) redirect("/admin");
 
   const notifications = await listNotifications(8);
 

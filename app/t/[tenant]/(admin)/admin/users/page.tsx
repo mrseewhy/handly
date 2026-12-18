@@ -7,9 +7,9 @@ import { listCustomers } from "@/lib/data/dal/people";
 import type { Person } from "@/lib/view-types";
 import { formatDate, formatRelativeTime } from "@/lib/format";
 import { UserActions } from "@/components/admin/user-actions";
-import { PromoteUserButton } from "@/components/admin/promote-user-button";
+import { AddToTeamButton } from "@/components/admin/add-to-team-button";
 import { cn } from "@/lib/cn";
-import { requireAdminPage } from "@/lib/data/dal/session";
+import { requirePeopleManagerPage } from "@/lib/data/dal/session";
 
 const userStatusBadge: Record<string, string> = {
   active: "text-success bg-success-subtle",
@@ -22,7 +22,7 @@ export const metadata = {
 };
 
 export default async function ManageUsersPage() {
-  await requireAdminPage();
+  await requirePeopleManagerPage();
   const adminUsers = await listCustomers();
 
   return (
@@ -106,7 +106,7 @@ function UserRow({ user }: { user: Person }) {
       </td>
       <td className="px-4 py-3">
         <span className="flex items-center justify-end gap-1">
-          {user.status === "active" && <PromoteUserButton user={user} />}
+          {user.status === "active" && <AddToTeamButton user={user} />}
           <UserActions user={user} />
         </span>
       </td>

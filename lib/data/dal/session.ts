@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { getTenant, getWorkspaceAuth } from "@/lib/data/dal/tenant";
+import { canManagePeople, isStaff, landingPathFor, normaliseRole, type Role } from "@/lib/roles";
 
 /**
  * Session access for the DAL.
@@ -15,7 +16,7 @@ import { getTenant, getWorkspaceAuth } from "@/lib/data/dal/tenant";
  * `cache()` dedupes the lookup within a single render pass.
  */
 
-export type Role = "admin" | "customer";
+export type { Role } from "@/lib/roles";
 
 export class UnauthorizedError extends Error {
   constructor(message = "You must be signed in to do that.") {
@@ -37,7 +38,7 @@ export interface Actor {
   organizationId: string;
   name: string;
   email: string;
-  /** Normalised: Better Auth stores admins as "admin"; everyone else is a customer. */
+  /** owner, admin, agent or customer; anything unknown is treated as customer. */
   role: Role;
   initials: string;
 }
@@ -52,9 +53,6 @@ export function initialsFor(name: string): string {
     .toUpperCase();
 }
 
-function normaliseRole(role: string | null | undefined): Role {
-  return role === "admin" ? "admin" : "customer";
-}
 
 /** Returns the signed-in actor, or null when there is no session. */
 export const getActor = cache(async (): Promise<Actor | null> => {
@@ -89,35 +87,49 @@ export async function requireActor(): Promise<Actor> {
   return actor;
 }
 
-/** Throws unless the signed-in actor is an admin. */
-export async function requireAdmin(): Promise<Actor> {
+/** Throws unless the signed-in actor is staff (owner, admin or agent). */
+export async function requireStaff(): Promise<Actor> {
   const actor = await requireActor();
-  if (actor.role !== "admin") throw new ForbiddenError();
+  if (!isStaff(actor.role)) throw new ForbiddenError();
+  return actor;
+}
+
+/** Throws unless the signed-in actor may manage customers and the team (owner or admin). */
+export async function requirePeopleManager(): Promise<Actor> {
+  const actor = await requireActor();
+  if (!canManagePeople(actor.role)) throw new ForbiddenError();
   return actor;
 }
 
 /**
- * Page-level admin guard.
+ * Page-level staff guard.
  *
- * Acts instead of throwing: an admin page reached by a customer should redirect
+ * Acts instead of throwing: a staff page reached by a customer should redirect
  * them, not render a 500. Next renders the layout and page in parallel, so the
  * layout's own redirect cannot be relied on to run first — the page's data
  * calls would throw before it happened.
  */
-export async function requireAdminPage(): Promise<Actor> {
+export async function requireStaffPage(): Promise<Actor> {
   const actor = await getActor();
   if (!actor) redirect("/sign-in?next=/admin");
-  if (actor.role !== "admin") redirect("/dashboard");
+  if (!isStaff(actor.role)) redirect("/dashboard");
+  return actor;
+}
+
+/** Page-level guard for people management: agents are sent to the staff dashboard. */
+export async function requirePeopleManagerPage(): Promise<Actor> {
+  const actor = await requireStaffPage();
+  if (!canManagePeople(actor.role)) redirect("/admin");
   return actor;
 }
 
 /**
- * Admins can see every ticket; customers only their own.
- * Returns the actor plus whether they are an admin.
+ * Staff can see every ticket in their workspace; customers only their own.
+ * Returns the actor plus whether they are staff.
  */
-export async function requireTicketReader(): Promise<{ actor: Actor; isAdmin: boolean }> {
+export async function requireTicketReader(): Promise<{ actor: Actor; isStaff: boolean }> {
   const actor = await requireActor();
-  return { actor, isAdmin: actor.role === "admin" };
+  return { actor, isStaff: isStaff(actor.role) };
 }
 
 /**
@@ -127,5 +139,5 @@ export async function requireTicketReader(): Promise<{ actor: Actor; isAdmin: bo
  */
 export async function redirectIfSignedIn(): Promise<void> {
   const actor = await getActor();
-  if (actor) redirect(actor.role === "admin" ? "/admin" : "/dashboard");
+  if (actor) redirect(landingPathFor(actor.role));
 }

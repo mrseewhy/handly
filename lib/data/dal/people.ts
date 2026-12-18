@@ -1,9 +1,10 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { activityLog, notifications, user } from "@/lib/db/schema";
-import { requireActor, requireAdmin } from "@/lib/data/dal/session";
+import { requireActor, requirePeopleManager, requireStaff } from "@/lib/data/dal/session";
+import { normaliseRole, STAFF_ROLES } from "@/lib/roles";
 import { makePage, parsePage, type Page } from "@/lib/pagination";
 import type { Person } from "@/lib/view-types";
 
@@ -46,17 +47,19 @@ function toActivity(row: typeof activityLog.$inferSelect): ActivityView {
 
 /** Full audit trail, paginated — admin only. */
 export async function listActivity(pageParam?: string | string[]): Promise<Page<ActivityView>> {
-  await requireAdmin();
+  const { organizationId } = await requireStaff();
   const params = parsePage(pageParam, 50);
+  const inWorkspace = eq(activityLog.organizationId, organizationId);
 
   const [rows, [countRow]] = await Promise.all([
     db
       .select()
       .from(activityLog)
+      .where(inWorkspace)
       .orderBy(desc(activityLog.createdAt))
       .limit(params.pageSize)
       .offset(params.offset),
-    db.select({ n: sql<number>`count(*)::int` }).from(activityLog),
+    db.select({ n: sql<number>`count(*)::int` }).from(activityLog).where(inWorkspace),
   ]);
 
   return makePage(rows.map(toActivity), countRow?.n ?? 0, params);
@@ -68,7 +71,7 @@ export async function listMyActivity(limit = 50): Promise<ActivityView[]> {
   const rows = await db
     .select()
     .from(activityLog)
-    .where(eq(activityLog.actorId, actor.id))
+    .where(and(eq(activityLog.organizationId, actor.organizationId), eq(activityLog.actorId, actor.id)))
     .orderBy(desc(activityLog.createdAt))
     .limit(limit);
   return rows.map(toActivity);
@@ -104,7 +107,7 @@ function toPerson(row: PersonQueryRow): PersonView {
     id: row.id,
     name: row.name,
     email: row.email,
-    role: row.role === "admin" ? "admin" : "customer",
+    role: normaliseRole(row.role),
     initials: row.name
       .trim()
       .split(/\s+/)
@@ -137,25 +140,48 @@ const personColumns = {
 };
 
 /** Customer accounts — admin only. */
+/** Customers of this workspace (owner or admin only). */
 export async function listCustomers(): Promise<PersonView[]> {
-  await requireAdmin();
+  const { organizationId } = await requirePeopleManager();
   const rows = await db
     .select(personColumns)
     .from(user)
-    .where(sql`coalesce(${user.role}, 'customer') <> 'admin'`)
+    .where(
+      and(
+        eq(user.organizationId, organizationId),
+        sql`coalesce(${user.role}, 'customer') not in ('owner', 'admin', 'agent')`,
+      ),
+    )
     .orderBy(desc(user.createdAt));
   return rows.map(toPerson);
 }
 
 /** Admin accounts — admin only. */
-export async function listAdmins(): Promise<PersonView[]> {
-  await requireAdmin();
+/** The workspace's team: owner, admins and agents (owner or admin only). */
+export async function listTeam(): Promise<PersonView[]> {
+  const { organizationId } = await requirePeopleManager();
   const rows = await db
     .select(personColumns)
     .from(user)
-    .where(eq(user.role, "admin"))
-    .orderBy(desc(user.createdAt));
+    .where(and(eq(user.organizationId, organizationId), inArray(user.role, [...STAFF_ROLES])))
+    .orderBy(asc(user.createdAt));
   return rows.map(toPerson);
+}
+
+/** Staff a ticket can be assigned to: every active teammate (any staff member). */
+export async function listAssignableStaff(): Promise<{ id: string; name: string }[]> {
+  const { organizationId } = await requireStaff();
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(
+      and(
+        eq(user.organizationId, organizationId),
+        inArray(user.role, [...STAFF_ROLES]),
+        isNull(user.suspendedAt),
+      ),
+    )
+    .orderBy(asc(user.name));
 }
 
 /* ------------------------------------------------------------------ */
@@ -190,7 +216,7 @@ export async function listNotifications(limit = 20): Promise<NotificationView[]>
   const rows = await db
     .select()
     .from(notifications)
-    .where(eq(notifications.userId, actor.id))
+    .where(and(eq(notifications.organizationId, actor.organizationId), eq(notifications.userId, actor.id)))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
   return rows.map(toNotification);
@@ -202,6 +228,12 @@ export async function countUnreadNotifications(): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, actor.id), eq(notifications.read, false)));
+    .where(
+      and(
+        eq(notifications.organizationId, actor.organizationId),
+        eq(notifications.userId, actor.id),
+        eq(notifications.read, false),
+      ),
+    );
   return row?.n ?? 0;
 }
