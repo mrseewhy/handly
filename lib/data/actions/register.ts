@@ -3,7 +3,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { organizations, platformAuditLog } from "@/lib/db/schema";
 import { createPasswordAccount, issueHandoffToken } from "@/lib/data/accounts";
@@ -24,6 +23,12 @@ export interface RegisterState {
   fieldErrors: Partial<Record<RegistrationField, string>>;
   /** Echoed back so the form keeps what was typed (never the password). */
   values: Partial<Record<RegistrationField, string>>;
+  /**
+   * The handoff link into the new workspace, for the browser to open. Returned
+   * rather than redirect()ed so only the browser itself ever requests the
+   * single-use link (see AcceptState in lib/data/actions/invitations.ts).
+   */
+  redirectTo?: string;
 }
 
 /** A deleted workspace's subdomain stays unavailable for this long. */
@@ -145,5 +150,5 @@ export async function registerOrganization(
     return fail("We could not create your workspace. Try again in a moment.");
   }
 
-  redirect(handoffUrl(tenantOrigin(input.slug, getRootDomain()), token));
+  return { error: null, fieldErrors: {}, values, redirectTo: handoffUrl(tenantOrigin(input.slug, getRootDomain()), token) };
 }

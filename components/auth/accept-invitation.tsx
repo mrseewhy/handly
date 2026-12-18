@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldHint, Input, Label } from "@/components/ui/input";
@@ -16,6 +16,12 @@ const initialState: AcceptState = { error: null };
 /** New to the workspace: choose a name and password; the account is created and signed in. */
 export function AcceptWithNewAccount({ token, email }: { token: string; email: string }) {
   const [state, formAction, pending] = useActionState(acceptInvitationNewAccount, initialState);
+
+  // A real browser navigation to the single-use handoff link, never a
+  // client-side or server-side fetch of it (see AcceptState.redirectTo).
+  useEffect(() => {
+    if (state.redirectTo) window.location.assign(state.redirectTo);
+  }, [state.redirectTo]);
 
   return (
     <form action={formAction} className="space-y-4" noValidate>
@@ -44,8 +50,8 @@ export function AcceptWithNewAccount({ token, email }: { token: string; email: s
         />
         <FieldHint>At least {PASSWORD_MIN_LENGTH} characters.</FieldHint>
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Joining…" : "Join the team"}
+      <Button type="submit" className="w-full" disabled={pending || Boolean(state.redirectTo)}>
+        {pending || state.redirectTo ? "Joining…" : "Join the team"}
       </Button>
     </form>
   );

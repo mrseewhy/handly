@@ -1,26 +1,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { GLOBEX_URL, gotoReady, ROOT_URL, signIn, stamp, TENANT_URL } from "./helpers";
+import { GLOBEX_URL, gotoReady, registerOrganization, ROOT_URL, signIn, stamp, TENANT_URL, workspaceUrl } from "./helpers";
 
 /**
  * Organisation sign-up, staff invitations and ownership transfer
  * (step 5 of docs/multi-tenancy.md).
  */
-
-const workspaceUrl = (slug: string) => `http://${slug}.localhost:3300`;
-
-/** Registers a new organisation on the root domain; returns its subdomain. */
-async function registerOrganization(page: Page, ownerName = "Olu Owner"): Promise<string> {
-  const slug = `e2e-${stamp()}`;
-  await gotoReady(page, `${ROOT_URL}/register`);
-  await page.getByLabel("Organisation name").fill(`E2E Org ${slug}`);
-  await page.getByLabel("Your Handly address").fill(slug);
-  await page.getByLabel("Your name").fill(ownerName);
-  await page.getByLabel("Work email").fill(`owner-${slug}@example.com`);
-  await page.getByLabel("Password").fill("owner-password-123");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.waitForURL(`${workspaceUrl(slug)}/admin`, { timeout: 60_000 });
-  return slug;
-}
 
 /** Creates an invitation from the Team page and returns its one-time link. */
 async function invite(page: Page, origin: string, email: string, role: "agent" | "admin") {

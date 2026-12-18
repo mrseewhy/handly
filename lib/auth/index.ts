@@ -4,11 +4,11 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { getRootDomain, parseHost, protocolFor } from "@/lib/tenant-host";
-import { scopeAdapterToWorkspace } from "@/lib/auth/scoped-adapter";
+import { scopeAdapterToWorkspace, type WorkspaceScope } from "@/lib/auth/scoped-adapter";
 import { handoff } from "@/lib/auth/handoff-plugin";
 
 /**
@@ -45,7 +45,12 @@ function requireSecret(): string {
   return secret;
 }
 
-const createAuth = (organizationId: string) =>
+/**
+ * One instance per workspace (organizationId = the workspace) plus one for
+ * platform staff on the root domain (organizationId = null: accounts that
+ * belong to no workspace). The scoped adapter keeps each to its own accounts.
+ */
+const createAuth = (organizationId: WorkspaceScope) =>
   betterAuth({
     appName: "Handly",
     secret: requireSecret(),
@@ -77,6 +82,9 @@ const createAuth = (organizationId: string) =>
       enabled: true,
       minPasswordLength: 12,
       requireEmailVerification: false,
+      // Platform staff are created only by `npm run platform:create-admin`:
+      // nobody signs up on the root domain's auth endpoint.
+      disableSignUp: organizationId === null,
 
       /**
        * No email provider is configured yet. Better Auth refuses to start a
@@ -125,7 +133,9 @@ const createAuth = (organizationId: string) =>
               .where(
                 and(
                   eq(schema.user.id, session.userId),
-                  eq(schema.user.organizationId, organizationId),
+                  organizationId === null
+                    ? isNull(schema.user.organizationId)
+                    : eq(schema.user.organizationId, organizationId),
                 ),
               )
               .limit(1);
@@ -143,8 +153,10 @@ const createAuth = (organizationId: string) =>
     },
 
     // handoff: signs someone in on this host from a single-use token (sign-up
-    // on the root domain, accepted invitations). nextCookies must stay last.
-    plugins: [handoff(), nextCookies()],
+    // on the root domain, accepted invitations). Workspace instances only: the
+    // platform instance never hands anyone over, so a request reaching it on
+    // the root host cannot consume a workspace's token. nextCookies stays last.
+    plugins: organizationId === null ? [nextCookies()] : [handoff(), nextCookies()],
   });
 
 export type Auth = ReturnType<typeof createAuth>;
@@ -171,13 +183,33 @@ export function getAuthFor(organizationId: string): Auth {
   return instance;
 }
 
+/** Cache key for the platform instance (no workspace). */
+const PLATFORM_KEY = "\u0000platform";
+
+/** Better Auth for platform staff: root domain only, accounts with no workspace. */
+export function getPlatformAuth(): Auth {
+  let instance = instances.get(PLATFORM_KEY);
+  if (!instance) {
+    instance = createAuth(null);
+    instances.set(PLATFORM_KEY, instance);
+  }
+  return instance;
+}
+
+/** Drops a deleted workspace's cached instance. */
+export function forgetAuthFor(organizationId: string): void {
+  instances.delete(organizationId);
+}
+
 /**
- * The auth instance for an active workspace's host, or null for the root
- * domain, unknown hosts and suspended workspaces. Used by the /api/auth route
- * handler, which runs outside the proxy and resolves the host itself.
+ * The auth instance for a request's host: the platform instance on the root
+ * domain, the workspace's instance on an active workspace's subdomain, and
+ * null for unknown hosts and suspended workspaces. Used by the /api/auth
+ * route handler, which runs outside the proxy and resolves the host itself.
  */
 export async function authForHost(host: string | null): Promise<Auth | null> {
   const parsed = parseHost(host, getRootDomain());
+  if (parsed.kind === "root") return getPlatformAuth();
   if (parsed.kind !== "tenant") return null;
 
   const [org] = await db

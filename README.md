@@ -27,7 +27,12 @@ sign-up (`/register`), and each organisation has its own subdomain. Locally that
 resolve `*.localhost` without a hosts-file change). The seed creates two
 workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
 prints their sign-ins; `http://initech.localhost:3000` shows a suspended
-workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`). See [docs/multi-tenancy.md](docs/multi-tenancy.md).
+workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`).
+
+The super-admin console is at `http://localhost:3000/platform` (the seed creates
+`platform@handly.app`). Create real platform staff with
+`npm run platform:create-admin -- --email you@example.com --name "Your Name"`.
+`npm run db:seed` resets every account, platform staff included. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
 
 `GEMINI_API_KEY` is optional; without it the AI features are off.
 

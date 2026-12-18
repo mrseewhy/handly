@@ -16,6 +16,7 @@ const DEMO_PASSWORD = "handly-demo-2026";
 
 const ADMIN_ID = "usr_admin_maya";
 const AGENT_ID = "usr_agent_sam";
+const PLATFORM_ADMIN_ID = "usr_platform_pat";
 const CUSTOMER_ID = "usr_customer_alex";
 const OTHER_CUSTOMER_ID = "usr_customer_dana";
 
@@ -582,6 +583,7 @@ async function main() {
     await client.query("DELETE FROM invitations");
     await client.query('DELETE FROM auth."user"');
     await client.query("DELETE FROM organizations");
+    await client.query("DELETE FROM platform_audit_log");
 
     // Each workspace's counter starts after its highest seeded ticket number.
     const nextNumber = (rows: { number: number }[]) =>
@@ -612,6 +614,18 @@ async function main() {
       activity,
       notifications: acmeNotifications,
     });
+    // Platform staff for the super-admin console (no workspace).
+    await client.query(
+      `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
+       VALUES ($1, NULL, $2, $3, true, 'platform_admin', $4, $4)`,
+      [PLATFORM_ADMIN_ID, "Pat Platform", "platform@handly.app", hoursAgo(2000)],
+    );
+    await client.query(
+      `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+       VALUES ($1,$2,'credential',$2,$3,$4,$4)`,
+      [randomUUID(), PLATFORM_ADMIN_ID, passwordHash, hoursAgo(2000)],
+    );
+
     await insertWorkspace(client, GLOBEX, passwordHash, {
       users: globexUsers,
       tickets: globexTickets,
@@ -638,6 +652,8 @@ async function main() {
     console.log("    owner    grace@globex.test");
     console.log("    agent    leo@globex.test");
     console.log("    customer alex@brightpath.io (a separate account), priya@example.com");
+    console.log("  http://localhost:3000/platform/sign-in (super-admin console)");
+    console.log("    platform platform@handly.app");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

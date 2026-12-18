@@ -44,3 +44,10 @@ export function roleLabel(role: Role): string {
 export function landingPathFor(role: Role): "/admin" | "/dashboard" {
   return isStaff(role) ? "/admin" : "/dashboard";
 }
+
+/**
+ * Platform staff (the super-admin console on the root domain). Not a workspace
+ * role: these accounts have no workspace (organization_id is null) and can
+ * sign in only on the root domain. docs/multi-tenancy.md §10.
+ */
+export const PLATFORM_ADMIN_ROLE = "platform_admin";

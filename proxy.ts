@@ -6,7 +6,8 @@ import { getRootDomain, parseHost, rootOrigin } from "@/lib/tenant-host";
  * Host routing and route protection (Next 16 `proxy.ts`; `middleware.ts` is
  * deprecated). See docs/multi-tenancy.md §4.1.
  *
- *   handly.com/...        served as is (marketing, workspace finder)
+ *   handly.com/...        served as is (marketing, sign-up, workspace finder,
+ *                         super-admin console under /platform)
  *   www.handly.com/...    redirected to handly.com
  *   acme.handly.com/x     rewritten to /t/acme/x; the browser URL is unchanged
  *   anything else         404
@@ -52,6 +53,20 @@ export function proxy(request: NextRequest) {
     case "root":
       // Tenant routes are only reachable through a tenant host.
       if (startsWithSegment(pathname, TENANT_SEGMENT)) return notFound();
+
+      // The super-admin console: anonymous visitors go to its sign-in page.
+      // (The console's own guard checks the session and the platform role.)
+      if (
+        startsWithSegment(pathname, "/platform") &&
+        pathname !== "/platform/sign-in" &&
+        !getSessionCookie(request)
+      ) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/platform/sign-in";
+        url.search = "";
+        url.searchParams.set("next", pathname);
+        return NextResponse.redirect(url);
+      }
       return NextResponse.next();
 
     case "tenant": {

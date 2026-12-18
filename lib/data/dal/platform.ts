@@ -1,0 +1,272 @@
+import "server-only";
+
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { getPlatformAuth } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { contactMessages, organizations, platformAuditLog, user } from "@/lib/db/schema";
+import { UnauthorizedError } from "@/lib/data/dal/session";
+import { getAiUsageToday } from "@/lib/ai/usage";
+import { makePage, parsePage, type Page } from "@/lib/pagination";
+import { PLATFORM_ADMIN_ROLE } from "@/lib/roles";
+import { getRootDomain, parseHost } from "@/lib/tenant-host";
+
+/**
+ * The super-admin console's data layer (docs/multi-tenancy.md §10).
+ *
+ * Platform staff are accounts with no workspace (organization_id null) and
+ * the platform_admin role, signed in on the root domain only. They manage
+ * organisations, but this layer deliberately offers no way to read a
+ * workspace's tickets or threads: support access to tenant data, if ever
+ * needed, should be explicit, time-limited and audited (§15).
+ */
+
+export interface PlatformActor {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/** The signed-in platform admin, or null (wrong host, no session, or not platform staff). */
+export const getPlatformActor = cache(async (): Promise<PlatformActor | null> => {
+  const requestHeaders = await headers();
+  if (parseHost(requestHeaders.get("host"), getRootDomain()).kind !== "root") return null;
+
+  const session = await getPlatformAuth().api.getSession({ headers: requestHeaders });
+  if (!session?.user) return null;
+
+  const u = session.user as typeof session.user & {
+    organizationId?: string | null;
+    role?: string | null;
+  };
+  // The platform instance only sees accounts with no workspace; the role is
+  // checked as well so a stray no-workspace account is never treated as staff.
+  if (u.organizationId != null || u.role !== PLATFORM_ADMIN_ROLE) return null;
+
+  const [row] = await db
+    .select({ suspendedAt: user.suspendedAt })
+    .from(user)
+    .where(and(isNull(user.organizationId), eq(user.id, u.id)))
+    .limit(1);
+  if (!row || row.suspendedAt) return null;
+
+  return { id: u.id, name: u.name, email: u.email };
+});
+
+/** Throws unless a platform admin is signed in. For server actions. */
+export async function requirePlatformAdmin(): Promise<PlatformActor> {
+  const actor = await getPlatformActor();
+  if (!actor) throw new UnauthorizedError();
+  return actor;
+}
+
+/** Page guard: sends anyone else to the platform sign-in page. */
+export async function requirePlatformAdminPage(next = "/platform"): Promise<PlatformActor> {
+  const actor = await getPlatformActor();
+  if (!actor) redirect(`/platform/sign-in?next=${encodeURIComponent(next)}`);
+  return actor;
+}
+
+/* ------------------------------------------------------------------ */
+/* Organisations                                                       */
+/* ------------------------------------------------------------------ */
+
+export interface OrganizationSummary {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "suspended";
+  createdAt: string;
+  ownerEmail: string | null;
+  users: number;
+  tickets: number;
+}
+
+// Subqueries written out in full: Drizzle may print a selected column
+// unqualified, which inside a subquery would point at the wrong table.
+const summaryColumns = {
+  id: organizations.id,
+  slug: organizations.slug,
+  name: organizations.name,
+  status: organizations.status,
+  createdAt: organizations.createdAt,
+  ownerEmail: sql<string | null>`(select u.email from auth."user" u
+    where u.organization_id = "organizations"."id" and u.role = 'owner' limit 1)`,
+  users: sql<number>`(select count(*)::int from auth."user" u
+    where u.organization_id = "organizations"."id")`,
+  tickets: sql<number>`(select count(*)::int from tickets t
+    where t.organization_id = "organizations"."id")`,
+};
+
+function toSummary(row: {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "suspended";
+  createdAt: Date;
+  ownerEmail: string | null;
+  users: number;
+  tickets: number;
+}): OrganizationSummary {
+  return { ...row, createdAt: row.createdAt.toISOString() };
+}
+
+/** Every organisation, newest first. */
+export async function listOrganizations(): Promise<OrganizationSummary[]> {
+  await requirePlatformAdmin();
+  const rows = await db.select(summaryColumns).from(organizations).orderBy(desc(organizations.createdAt));
+  return rows.map(toSummary);
+}
+
+export interface OrganizationDetail extends OrganizationSummary {
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+  staff: number;
+  openTickets: number;
+  aiCallsToday: number;
+  aiLimit: number;
+  history: AuditEntry[];
+}
+
+/** One organisation, with counts and its audit history. No ticket content. */
+export async function getOrganization(id: string): Promise<OrganizationDetail | null> {
+  await requirePlatformAdmin();
+  const [row] = await db
+    .select({
+      ...summaryColumns,
+      suspendedAt: organizations.suspendedAt,
+      suspendedReason: organizations.suspendedReason,
+      staff: sql<number>`(select count(*)::int from auth."user" u
+        where u.organization_id = "organizations"."id" and u.role in ('owner', 'admin', 'agent'))`,
+      openTickets: sql<number>`(select count(*)::int from tickets t
+        where t.organization_id = "organizations"."id"
+          and t.status in ('open', 'in_progress', 'pending', 'on_hold'))`,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, id))
+    .limit(1);
+  if (!row) return null;
+
+  const [usage, history] = await Promise.all([
+    getAiUsageToday(db, id),
+    db
+      .select(auditColumns)
+      .from(platformAuditLog)
+      .leftJoin(user, eq(user.id, platformAuditLog.actorId))
+      .where(eq(platformAuditLog.organizationId, id))
+      .orderBy(desc(platformAuditLog.createdAt))
+      .limit(20),
+  ]);
+
+  return {
+    ...toSummary(row),
+    suspendedAt: row.suspendedAt?.toISOString() ?? null,
+    suspendedReason: row.suspendedReason,
+    staff: row.staff,
+    openTickets: row.openTickets,
+    aiCallsToday: usage.calls,
+    aiLimit: usage.limit,
+    history: history.map(toAudit),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Audit log                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface AuditEntry {
+  id: string;
+  action: "org_created" | "org_suspended" | "org_restored" | "org_deleted";
+  organizationId: string;
+  organizationSlug: string;
+  actorName: string | null;
+  detail: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+const auditColumns = {
+  id: platformAuditLog.id,
+  action: platformAuditLog.action,
+  organizationId: platformAuditLog.organizationId,
+  organizationSlug: platformAuditLog.organizationSlug,
+  actorName: user.name,
+  detail: platformAuditLog.detail,
+  createdAt: platformAuditLog.createdAt,
+};
+
+function toAudit(row: {
+  id: string;
+  action: AuditEntry["action"];
+  organizationId: string;
+  organizationSlug: string;
+  actorName: string | null;
+  detail: unknown;
+  createdAt: Date;
+}): AuditEntry {
+  return {
+    ...row,
+    detail: (row.detail as Record<string, unknown> | null) ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Everything platform staff and organisation sign-ups did, newest first. */
+export async function listAuditLog(pageParam?: string | string[]): Promise<Page<AuditEntry>> {
+  await requirePlatformAdmin();
+  const params = parsePage(pageParam, 50);
+  const [rows, [countRow]] = await Promise.all([
+    db
+      .select(auditColumns)
+      .from(platformAuditLog)
+      .leftJoin(user, eq(user.id, platformAuditLog.actorId))
+      .orderBy(desc(platformAuditLog.createdAt))
+      .limit(params.pageSize)
+      .offset(params.offset),
+    db.select({ n: sql<number>`count(*)::int` }).from(platformAuditLog),
+  ]);
+  return makePage(rows.map(toAudit), countRow?.n ?? 0, params);
+}
+
+/* ------------------------------------------------------------------ */
+/* Contact messages (from the marketing site)                          */
+/* ------------------------------------------------------------------ */
+
+export interface ContactMessageView {
+  id: string;
+  name: string;
+  email: string;
+  topic: string;
+  message: string;
+  handledAt: string | null;
+  createdAt: string;
+}
+
+/** Contact-form messages to Handly, unhandled first, then oldest first. */
+export async function listContactMessages(): Promise<ContactMessageView[]> {
+  await requirePlatformAdmin();
+  const rows = await db
+    .select()
+    .from(contactMessages)
+    .orderBy(sql`${contactMessages.handledAt} asc nulls first`, asc(contactMessages.createdAt));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    topic: row.topic,
+    message: row.message,
+    handledAt: row.handledAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/** For the console navigation badge. */
+export async function countUnhandledMessages(): Promise<number> {
+  await requirePlatformAdmin();
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(contactMessages)
+    .where(isNull(contactMessages.handledAt));
+  return row?.n ?? 0;
+}

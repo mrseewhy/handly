@@ -145,3 +145,28 @@ export async function fillUntilEnabled(
     await expect(ready).toBeEnabled({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
 }
+
+/** The origin of a workspace subdomain in the test server. */
+export const workspaceUrl = (slug: string) => `http://${slug}.localhost:3300`;
+
+/** Registers a new organisation on the root domain; returns its subdomain. */
+export async function registerOrganization(page: Page, ownerName = "Olu Owner"): Promise<string> {
+  const slug = `e2e-${stamp()}`;
+  await gotoReady(page, `${ROOT_URL}/register`);
+  await page.getByLabel("Organisation name").fill(`E2E Org ${slug}`);
+  await page.getByLabel("Your Handly address").fill(slug);
+  await page.getByLabel("Your name").fill(ownerName);
+  await page.getByLabel("Work email").fill(`owner-${slug}@example.com`);
+  await page.getByLabel("Password").fill("owner-password-123");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.waitForURL(`${workspaceUrl(slug)}/admin`, { timeout: 60_000 });
+  return slug;
+}
+
+/** Signs in to the super-admin console on the root domain. */
+export async function platformSignIn(page: Page, email = "platform@handly.app", password = "handly-demo-2026") {
+  await gotoReady(page, `${ROOT_URL}/platform/sign-in`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}

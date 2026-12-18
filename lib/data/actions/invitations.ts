@@ -2,7 +2,6 @@
 
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { activityLog, invitations, user } from "@/lib/db/schema";
 import { createPasswordAccount, issueHandoffToken } from "@/lib/data/accounts";
@@ -129,6 +128,13 @@ export async function revokeInvitation(invitationId: string): Promise<ActionResu
 
 export interface AcceptState {
   error: string | null;
+  /**
+   * Where the browser should go next: the handoff link that signs the new
+   * account in. Returned rather than redirect()ed: a server-action redirect to
+   * a same-origin URL can be followed by Next on the server, which would spend
+   * the single-use token in a request that is not the browser's.
+   */
+  redirectTo?: string;
 }
 
 /**
@@ -203,7 +209,7 @@ export async function acceptInvitationNewAccount(
     return { error: "This invitation can no longer be used." };
   }
 
-  redirect(handoffUrl(tenantOrigin(tenant.slug, getRootDomain()), handoff, "/admin"));
+  return { error: null, redirectTo: handoffUrl(tenantOrigin(tenant.slug, getRootDomain()), handoff, "/admin") };
 }
 
 /**

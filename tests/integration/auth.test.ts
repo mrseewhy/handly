@@ -48,9 +48,10 @@ if (!connectionString) {
   const passwordB = "password-for-workspace-b";
 
   /** Reset links "sent" by each instance, keyed by workspace. */
-  const resetLinks: Record<string, string[]> = { [orgA]: [], [orgB]: [] };
+  const resetLinks: Record<string, string[]> = { [orgA]: [], [orgB]: [], platform: [] };
 
-  function authFor(organizationId: string) {
+  /** A workspace instance, or the platform instance (null: accounts with no workspace). */
+  function authFor(organizationId: string | null) {
     return betterAuth({
       secret: "integration-test-secret-integration-test",
       baseURL: "http://localhost:3000",
@@ -73,8 +74,9 @@ if (!connectionString) {
       emailAndPassword: {
         enabled: true,
         minPasswordLength: 12,
+        disableSignUp: organizationId === null,
         sendResetPassword: async ({ url }) => {
-          resetLinks[organizationId].push(url);
+          resetLinks[organizationId ?? "platform"].push(url);
         },
       },
       user: {
@@ -83,12 +85,14 @@ if (!connectionString) {
           organizationId: { type: "string", required: false, input: false },
         },
       },
-      plugins: [handoff()],
+      // As in lib/auth/index.ts: only workspace instances hand people over.
+      plugins: organizationId === null ? [] : [handoff()],
     });
   }
 
   const authA = authFor(orgA);
   const authB = authFor(orgB);
+  const authPlatform = authFor(null);
 
   /** The session cookie from a sign-in, ready to send back as a Cookie header. */
   async function signInCookie(auth: ReturnType<typeof authFor>, password: string): Promise<string> {
@@ -243,11 +247,64 @@ if (!connectionString) {
       assert.equal(result.signedIn, false);
     });
 
+    it("is not served on the root domain, and a request there does not spend the token", async () => {
+      const token = await mintToken(await userIdIn(orgA));
+
+      const onRoot = await authPlatform.handler(
+        new Request(`http://localhost:3000/api/auth/handoff?token=${encodeURIComponent(token)}`),
+      );
+      assert.equal(onRoot.status, 404);
+
+      // Still valid for the workspace it was minted for.
+      const result = await visit(authA, token);
+      assert.equal(result.signedIn, true);
+    });
+
     it("refuses a token for another workspace's user", async () => {
       const token = await mintToken(await userIdIn(orgA));
       const result = await visit(authB, token);
       assert.equal(result.location, "/sign-in?handoff=expired");
       assert.equal(result.signedIn, false);
+    });
+  });
+
+  describe("platform staff and workspaces are separate", () => {
+    const staffEmail = `staff-${run}@example.com`;
+    const staffPassword = "platform-staff-password";
+
+    before(async () => {
+      // Platform staff are created by script, not sign-up: insert directly.
+      const { hashPassword } = await import("better-auth/crypto");
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO auth."user" (id, organization_id, name, email, role) VALUES ($1, NULL, 'Staff', $2, 'platform_admin')`,
+        [id, staffEmail],
+      );
+      await client.query(
+        `INSERT INTO auth.account (id, account_id, provider_id, user_id, password) VALUES ($1,$2,'credential',$2,$3)`,
+        [randomUUID(), id, await hashPassword(staffPassword)],
+      );
+    });
+
+    it("lets platform staff sign in on the platform instance only", async () => {
+      const { user } = await authPlatform.api.signInEmail({ body: { email: staffEmail, password: staffPassword } });
+      assert.equal((user as { organizationId?: string | null }).organizationId ?? null, null);
+
+      await assert.rejects(authA.api.signInEmail({ body: { email: staffEmail, password: staffPassword } }));
+    });
+
+    it("never lets a workspace account in on the platform instance", async () => {
+      await assert.rejects(authPlatform.api.signInEmail({ body: { email, password: passwordA } }));
+    });
+
+    it("has no sign-up on the platform instance", async () => {
+      await assert.rejects(
+        authPlatform.api.signUpEmail({
+          body: { name: "Intruder", email: `intruder-${run}@example.com`, password: "intruder-password-1" },
+        }),
+      );
+      const row = await client.query(`select 1 from auth."user" where email = $1`, [`intruder-${run}@example.com`]);
+      assert.equal(row.rowCount, 0);
     });
   });
 }

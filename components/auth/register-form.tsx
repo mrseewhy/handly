@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,6 +33,11 @@ export function RegisterForm({ rootDomain }: { rootDomain: string }) {
   const [subdomainEdited, setSubdomainEdited] = useState(Boolean(state.values.subdomain));
   const [availability, setAvailability] = useState<Availability>({ state: "idle" });
   const [, startChecking] = useTransition();
+
+  // Open the handoff link with a real browser navigation (see RegisterState.redirectTo).
+  useEffect(() => {
+    if (state.redirectTo) window.location.assign(state.redirectTo);
+  }, [state.redirectTo]);
 
   function check(value: string) {
     if (!value) {
@@ -167,8 +172,8 @@ export function RegisterForm({ rootDomain }: { rootDomain: string }) {
             />
           </Field>
 
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? "Creating your workspace…" : "Create workspace"}
+          <Button type="submit" className="w-full" disabled={pending || Boolean(state.redirectTo)}>
+            {pending || state.redirectTo ? "Creating your workspace…" : "Create workspace"}
           </Button>
           <p className="text-center text-[13px] text-muted-foreground">
             You will be the workspace owner, and can invite your team next.
