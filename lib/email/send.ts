@@ -1,0 +1,101 @@
+import type { EmailContent } from "./templates.ts";
+
+/**
+ * Sending email. One function, three senders, chosen by EMAIL_DRIVER:
+ *
+ * - "outbox": keeps sent emails in memory and logs a line. The default
+ *   outside production: open /dev/mail to read them (or GET
+ *   /api/dev/emails, which the e2e tests use). Nothing leaves the machine.
+ * - "resend": sends through Resend's HTTP API. Needs RESEND_API_KEY and
+ *   EMAIL_FROM (an address on a domain verified with Resend).
+ * - "log": writes the message to the server log. The production fallback
+ *   until a provider is configured, so links are never silently dropped.
+ *
+ * Sending never throws: a failed send is logged and reported as
+ * { ok: false }, and callers decide whether that matters (an invitation is
+ * still created, and its link is still shown to the inviter).
+ */
+
+export interface OutgoingEmail extends EmailContent {
+  to: string;
+  /** What the email is for, e.g. "invitation", for logs and the outbox. */
+  tag: string;
+}
+
+export interface StoredEmail extends OutgoingEmail {
+  id: number;
+  sentAt: string;
+}
+
+export type EmailDriver = "outbox" | "resend" | "log";
+
+declare global {
+  var __handlyOutbox: StoredEmail[] | undefined;
+  var __handlyOutboxSeq: number | undefined;
+}
+
+const OUTBOX_LIMIT = 200;
+
+export function emailDriver(env: Record<string, string | undefined> = process.env): EmailDriver {
+  const value = env.EMAIL_DRIVER?.trim().toLowerCase();
+  if (value === "outbox" || value === "resend" || value === "log") return value;
+  return env.NODE_ENV === "production" ? "log" : "outbox";
+}
+
+/** Emails held by the "outbox" sender, newest first. Empty for other senders. */
+export function readOutbox(): StoredEmail[] {
+  return [...(globalThis.__handlyOutbox ?? [])].reverse();
+}
+
+export function clearOutbox(): void {
+  globalThis.__handlyOutbox = [];
+}
+
+function store(email: OutgoingEmail): void {
+  const outbox = (globalThis.__handlyOutbox ??= []);
+  globalThis.__handlyOutboxSeq = (globalThis.__handlyOutboxSeq ?? 0) + 1;
+  outbox.push({ ...email, id: globalThis.__handlyOutboxSeq, sentAt: new Date().toISOString() });
+  if (outbox.length > OUTBOX_LIMIT) outbox.splice(0, outbox.length - OUTBOX_LIMIT);
+}
+
+async function sendWithResend(email: OutgoingEmail): Promise<{ ok: boolean; error?: string }> {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  if (!key || !from) return { ok: false, error: "RESEND_API_KEY and EMAIL_FROM must be set" };
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from,
+      to: [email.to],
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+      tags: [{ name: "type", value: email.tag }],
+    }),
+  });
+  if (response.ok) return { ok: true };
+  return { ok: false, error: `Resend responded ${response.status}: ${(await response.text()).slice(0, 200)}` };
+}
+
+export async function sendEmail(email: OutgoingEmail): Promise<{ ok: boolean }> {
+  const driver = emailDriver();
+  try {
+    if (driver === "resend") {
+      const result = await sendWithResend(email);
+      if (!result.ok) console.error(`[email] ${email.tag} to ${email.to} failed: ${result.error}`);
+      return { ok: result.ok };
+    }
+    if (driver === "outbox") {
+      store(email);
+      console.info(`[email] ${email.tag} to ${email.to}: "${email.subject}" (read it at /dev/mail)`);
+      return { ok: true };
+    }
+    console.info(`[email] ${email.tag} to ${email.to}: "${email.subject}"\n${email.text}`);
+    return { ok: true };
+  } catch (error) {
+    console.error(`[email] ${email.tag} to ${email.to} failed`, error);
+    return { ok: false };
+  }
+}

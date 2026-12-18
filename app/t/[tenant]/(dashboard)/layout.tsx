@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { EmailConfirmedNotice, VerifyEmailBanner } from "@/components/layout/verify-email-banner";
 import { getActor } from "@/lib/data/dal/session";
 import { listNotifications } from "@/lib/data/dal/people";
 import { isStaff } from "@/lib/roles";
@@ -31,6 +33,11 @@ export default async function UserDashboardLayout({
       notifications={notifications}
       unansweredCount={0}
     >
+      {/* useSearchParams in the notice needs a Suspense boundary. */}
+      <Suspense fallback={null}>
+        <EmailConfirmedNotice />
+      </Suspense>
+      {!actor.emailVerified && <VerifyEmailBanner email={actor.email} />}
       {children}
     </DashboardShell>
   );

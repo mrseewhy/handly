@@ -22,7 +22,7 @@ export function InvitePanel({ invitations }: { invitations: InvitationView[] }) 
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"agent" | "admin">("agent");
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ link: string; email: string } | null>(null);
+  const [created, setCreated] = useState<{ link: string; email: string; emailed: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -68,8 +68,7 @@ export function InvitePanel({ invitations }: { invitations: InvitationView[] }) 
           <div>
             <h2 className="text-sm font-medium">Invite a teammate</h2>
             <p className="text-[13px] text-muted-foreground">
-              Email delivery is not set up yet, so copy the invitation link and send it yourself.
-              Links work for 7 days.
+              We email the invitation, and show you the link once as well. Links work for 7 days.
             </p>
           </div>
         </div>
@@ -108,7 +107,11 @@ export function InvitePanel({ invitations }: { invitations: InvitationView[] }) 
         {created && (
           <div className="space-y-2 rounded-md border border-border bg-surface-muted p-3" role="status">
             <p className="text-sm">
-              Invitation for <span className="font-medium">{created.email}</span>. This link is shown once:
+              {created.emailed ? "Invitation emailed to " : "Invitation created for "}
+              <span className="font-medium">{created.email}</span>.{" "}
+              {created.emailed
+                ? "You can also copy the link (shown once):"
+                : "Email is not set up, so copy this link and send it yourself (shown once):"}
             </p>
             <div className="flex gap-2">
               <Input readOnly value={created.link} aria-label="Invitation link" className="font-mono text-xs" />

@@ -41,6 +41,8 @@ export interface Actor {
   /** owner, admin, agent or customer; anything unknown is treated as customer. */
   role: Role;
   initials: string;
+  /** Confirmed by the emailed link; needed to open tickets. */
+  emailVerified: boolean;
 }
 
 export function initialsFor(name: string): string {
@@ -77,6 +79,7 @@ export const getActor = cache(async (): Promise<Actor | null> => {
     email: user.email,
     role: normaliseRole((user as { role?: string | null }).role),
     initials: initialsFor(user.name),
+    emailVerified: Boolean(user.emailVerified),
   };
 });
 

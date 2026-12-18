@@ -27,6 +27,11 @@ export interface NewAccount {
   email: string;
   password: string;
   role: Role;
+  /**
+   * True when creating the account already proved the person reads this
+   * inbox (they followed a link emailed to it). Defaults to false.
+   */
+  emailVerified?: boolean;
 }
 
 /** Creates a password account in a workspace; returns the new user id. */
@@ -39,7 +44,7 @@ export async function createPasswordAccount(tx: Tx, input: NewAccount): Promise<
     organizationId: input.organizationId,
     name: input.name,
     email: input.email,
-    emailVerified: false,
+    emailVerified: input.emailVerified ?? false,
     role: input.role,
     createdAt: now,
     updatedAt: now,

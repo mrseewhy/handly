@@ -12,6 +12,8 @@ import { activeDomainForSlug, slugForCustomHost } from "@/lib/domains/lookup";
 import { hostWithRootPort } from "@/lib/domains/rules";
 import { scopeAdapterToWorkspace, type WorkspaceScope } from "@/lib/auth/scoped-adapter";
 import { handoff } from "@/lib/auth/handoff-plugin";
+import { sendEmail } from "@/lib/email/send";
+import { passwordResetEmail, verificationEmail } from "@/lib/email/templates";
 
 /**
  * Better Auth, one instance per workspace (docs/multi-tenancy.md §5).
@@ -52,6 +54,17 @@ function requireSecret(): string {
  * platform staff on the root domain (organizationId = null: accounts that
  * belong to no workspace). The scoped adapter keeps each to its own accounts.
  */
+/** A workspace's display name, for the emails its instance sends. */
+async function workspaceName(organizationId: string | null): Promise<string> {
+  if (!organizationId) return "Handly";
+  const [org] = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, organizationId))
+    .limit(1);
+  return org?.name ?? "Handly";
+}
+
 const createAuth = (organizationId: WorkspaceScope, hosts: string[]) =>
   betterAuth({
     appName: "Handly",
@@ -89,17 +102,38 @@ const createAuth = (organizationId: WorkspaceScope, hosts: string[]) =>
       // nobody signs up on the root domain's auth endpoint.
       disableSignUp: organizationId === null,
 
-      /**
-       * No email provider is configured yet. Better Auth refuses to start a
-       * reset without this callback, so we implement it by logging the link
-       * instead of silently dropping it: an admin can copy the URL from the
-       * server logs and pass it on. Swap this body for a real send when a
-       * provider is added.
-       */
+      // Sent through lib/email (the local outbox in development).
       sendResetPassword: async ({ user, url }) => {
-        console.info(`[auth] password reset for ${user.email}: ${url}`);
+        await sendEmail({
+          to: user.email,
+          tag: "password-reset",
+          ...passwordResetEmail({ workspace: await workspaceName(organizationId), name: user.name, link: url }),
+        });
       },
     },
+
+    /**
+     * Email confirmation for workspace accounts (docs/multi-tenancy.md §5.5).
+     * Sent when a customer signs up, and on request from the "confirm your
+     * email" banner. A confirmed address is required to open tickets, not to
+     * sign in. The link is built for the host the request came in on, so it
+     * opens the right workspace.
+     */
+    emailVerification:
+      organizationId === null
+        ? undefined
+        : {
+            sendOnSignUp: true,
+            autoSignInAfterVerification: true,
+            expiresIn: 24 * 60 * 60,
+            sendVerificationEmail: async ({ user, url }) => {
+              await sendEmail({
+                to: user.email,
+                tag: "verify-email",
+                ...verificationEmail({ workspace: await workspaceName(organizationId), name: user.name, link: url }),
+              });
+            },
+          },
 
     user: {
       // Account self-deletion. Off by default in Better Auth; our DAL guards

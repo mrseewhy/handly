@@ -22,6 +22,7 @@ Pure logic, no database, no session.
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
 | `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
+| `tests/email.test.ts` | Invitation, reset and confirmation emails (content, links, HTML escaping); which sender is used |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed |
 | `tests/domains.test.ts` | Custom domain validation (subdomains only, not under Handly's domain), CNAME verification with a fake resolver, the CNAME target and dev ports |
@@ -78,6 +79,7 @@ e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or a
 e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
 e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
 e2e/platform.spec.ts     console access (anonymous, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages
+e2e/email.spec.ts        customers confirm their email before opening tickets; resend; emailed invitations; emailed password resets
 e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it
 ```
 
@@ -121,15 +123,14 @@ curl -s -o /dev/null -w "%{http_code}\n" localhost:3000/t/acme/sign-in          
 
 - **No CI wiring.** These commands are not attached to a pipeline yet.
 - **No visual regression testing.** Layout changes are not pixel-checked.
-- **Email flows are untestable** until a provider exists; the reset link is
-  logged to the server console instead (see below).
+- **Real email delivery** is not tested: the e2e suite uses the local outbox
+  sender and reads messages from `/api/dev/emails` (see below).
 
-## Password reset (no email provider)
+## Emails in development and tests
 
-`sendResetPassword` in `lib/auth.ts` logs the link instead of sending it:
-
-```
-[auth] password reset for alex@brightpath.io: http://acme.localhost:3000/api/auth/reset-password/<token>?callbackURL=%2Freset-password
-```
-
-Tokens are single-use and expire after one hour.
+With `EMAIL_DRIVER` unset outside production, emails go to an in-memory outbox:
+open `http://localhost:3000/dev/mail` to read invitations, password resets and
+email confirmations, with working links. The e2e suite reads the same outbox
+through `GET /api/dev/emails?to=<address>` (`e2e/email.spec.ts`). Both are
+404 in production. Reset tokens are single-use and expire after one hour;
+confirmation links after 24 hours.

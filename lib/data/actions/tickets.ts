@@ -71,6 +71,12 @@ export async function createTicket(
     return fail("You must be signed in to create a ticket.");
   }
 
+  // A confirmed email address is required to open a ticket, so replies reach
+  // a real inbox and nobody files tickets under someone else's address.
+  if (!actor.emailVerified) {
+    return fail("Confirm your email address before opening a ticket. Use the link we emailed you, or send a new one from the banner.");
+  }
+
   const subject = input.subject?.trim() ?? "";
   const description = input.description?.trim() ?? "";
 

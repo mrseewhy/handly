@@ -90,7 +90,8 @@ export async function signUpAction(input: {
 
   try {
     await auth.api.signUpEmail({
-      body: { name, email, password: input.password },
+      // Where the confirmation link (emailed on sign-up) lands once used.
+      body: { name, email, password: input.password, callbackURL: "/dashboard?verified=1" },
       headers: await headers(),
     });
   } catch (error) {
@@ -183,5 +184,31 @@ export async function resetPasswordAction(input: {
     };
   }
 
+  return { ok: true };
+}
+
+/**
+ * Sends (another) email-confirmation link to the signed-in person. Used by
+ * the "confirm your email" banner. Rate limited per account.
+ */
+export async function resendVerificationEmail(): Promise<AuthResult> {
+  const actor = await getActor();
+  const auth = await getWorkspaceAuth();
+  if (!actor || !auth) return { ok: false, error: "You must be signed in." };
+  if (actor.emailVerified) return { ok: true };
+
+  const limit = rateLimit(`verify-email:${actor.organizationId}:${actor.id}`, { limit: 3, windowMs: 15 * 60_000 });
+  if (!limit.ok) {
+    return { ok: false, error: `We just sent one. Try again in ${Math.ceil(limit.retryAfter / 60)} min.` };
+  }
+
+  try {
+    await auth.api.sendVerificationEmail({
+      body: { email: actor.email, callbackURL: `${landingPathFor(actor.role)}?verified=1` },
+      headers: await headers(),
+    });
+  } catch {
+    return { ok: false, error: "We could not send the email. Try again in a moment." };
+  }
   return { ok: true };
 }

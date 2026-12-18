@@ -59,7 +59,7 @@ export function SignUpForm({
       toast({
         tone: "success",
         title: "Account created",
-        description: "You are signed in. Create your first ticket to get started.",
+        description: "Check your inbox to confirm your email, then you can open tickets.",
       });
       router.replace("/dashboard");
       router.refresh();

@@ -1,0 +1,99 @@
+/**
+ * Email content for every message Handly sends. Pure functions, so they are
+ * unit-tested; sending lives in lib/email/send.ts.
+ *
+ * Each message has a plain-text and an HTML version. The HTML is deliberately
+ * simple (one column, inline styles, no images) so it renders in every mail
+ * client. Anything that came from a person (names, workspace names) is
+ * escaped before it goes into the HTML.
+ */
+
+export interface EmailContent {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** One column, a heading, paragraphs and a single button. */
+function layout(options: { heading: string; paragraphs: string[]; button: { label: string; url: string }; footer: string }): string {
+  const { heading, paragraphs, button, footer } = options;
+  const url = escapeHtml(button.url);
+  return `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background:#f6f6f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:8px;border:1px solid #e4e4e7">
+      <tr><td style="padding:32px">
+        <p style="margin:0 0 16px;font-size:14px;font-weight:600;color:#4f46e5">Handly</p>
+        <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escapeHtml(heading)}</h1>
+        ${paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(p)}</p>`).join("\n        ")}
+        <p style="margin:24px 0"><a href="${url}" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600">${escapeHtml(button.label)}</a></p>
+        <p style="margin:0 0 8px;font-size:13px;color:#71717a">Or paste this link into your browser:</p>
+        <p style="margin:0 0 24px;font-size:13px;word-break:break-all"><a href="${url}" style="color:#4f46e5">${url}</a></p>
+        <p style="margin:0;font-size:13px;color:#71717a">${escapeHtml(footer)}</p>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+}
+
+function textVersion(options: { heading: string; paragraphs: string[]; button: { label: string; url: string }; footer: string }): string {
+  return [options.heading, "", ...options.paragraphs.flatMap((p) => [p, ""]), `${options.button.label}: ${options.button.url}`, "", options.footer].join("\n");
+}
+
+function build(subject: string, options: Parameters<typeof layout>[0]): EmailContent {
+  return { subject, text: textVersion(options), html: layout(options) };
+}
+
+/** A staff invitation (lib/data/actions/invitations.ts). */
+export function invitationEmail(input: {
+  workspace: string;
+  inviterName: string;
+  role: "admin" | "agent";
+  link: string;
+}): EmailContent {
+  const role = input.role === "admin" ? "an admin" : "an agent";
+  return build(`${input.inviterName} invited you to ${input.workspace} on Handly`, {
+    heading: `Join ${input.workspace} on Handly`,
+    paragraphs: [
+      `${input.inviterName} invited you to join ${input.workspace}'s support team as ${role}.`,
+      "Use the button below to set up your account. The link works once and expires in 7 days.",
+    ],
+    button: { label: "Accept invitation", url: input.link },
+    footer: "If you were not expecting this invitation, you can ignore this email.",
+  });
+}
+
+/** A password reset (Better Auth's sendResetPassword). */
+export function passwordResetEmail(input: { workspace: string; name: string; link: string }): EmailContent {
+  return build(`Reset your ${input.workspace} password`, {
+    heading: "Reset your password",
+    paragraphs: [
+      `Hi ${input.name}, someone asked to reset the password for your ${input.workspace} account on Handly.`,
+      "Use the button below to choose a new one. The link works once and expires in 1 hour.",
+    ],
+    button: { label: "Choose a new password", url: input.link },
+    footer: "If you did not ask for this, ignore this email: your password stays the same.",
+  });
+}
+
+/** Email address verification (Better Auth's sendVerificationEmail). */
+export function verificationEmail(input: { workspace: string; name: string; link: string }): EmailContent {
+  return build(`Confirm your email for ${input.workspace}`, {
+    heading: "Confirm your email address",
+    paragraphs: [
+      `Hi ${input.name}, please confirm this is your email address so you can open support tickets with ${input.workspace}.`,
+      "The link expires in 24 hours.",
+    ],
+    button: { label: "Confirm email", url: input.link },
+    footer: "If you did not create an account, you can ignore this email.",
+  });
+}

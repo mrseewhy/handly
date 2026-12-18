@@ -151,6 +151,8 @@ The root host cannot set a cookie for the subdomain, which is why the handoff st
 - **Password reset** is tenant-scoped automatically, because the reset request looks the user up through the tenant's instance.
 - **Email delivery:** today reset links are written to the server log. With open sign-up across many tenants that stops being acceptable: invites, resets and later email verification all need a real provider. Choosing one is a **prerequisite for launch** (§13), though not for building the rest.
 
+*As built (after step 8):* `lib/email` sends invitations, password resets and email confirmations through one `sendEmail()` with three senders (`EMAIL_DRIVER`): `outbox` (the development default: kept in memory and readable at `/dev/mail`), `resend` (Resend's API) and `log` (the production fallback). Customers confirm their email before they can open tickets; signing in does not require it. Staff who join through an emailed invitation count as confirmed. Going live with real email is configuration: `EMAIL_DRIVER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` on a domain verified with Resend.
+
 ### 5.6 Remove the admin plugin
 
 Better Auth's `admin` plugin is not called anywhere in the app, but it exposes endpoints (`/api/auth/admin/*`) that only understand a global `role === "admin"`. It is removed, along with the `impersonated_by`, `banned`, `ban_reason` and `ban_expires` columns. Roles and suspensions are handled by our own DAL: `auth.user.suspended_at` / `suspended_reason`, a Better Auth `session.create` hook that refuses suspended accounts, and `setUserSuspended` deleting the account's sessions. Migration 0001 copies any existing bans across before 0002 drops the plugin's columns.
@@ -311,7 +313,7 @@ Each step leaves the app working and tested.
 6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test. *Done.* The search moved to `lib/ai/similar-tickets.ts` (it takes the database, so the test runs the real query). Usage is not just counted but capped per workspace per day.
 7. **Super-admin console:** create-admin script, organisations list and detail, suspend/restore/delete, contact messages, audit log. *Done.* Suspending ends every session in the workspace; deleting needs a suspended organisation and the subdomain typed, and keeps the slug held for 30 days. Found and fixed along the way: a server-action `redirect()` to a same-origin URL can be followed by Next on the server, which with a root-domain auth instance spent the single-use handoff token. Handoff links are now opened by the browser itself (`window.location.assign`), and only workspace auth instances serve the handoff endpoint.
 8. **Custom domains** (§14): `domains` table, add and verify a domain from workspace settings, proxy and auth recognise it, per-domain TLS, the subdomain redirects to the verified domain. *Done, host-neutral:* certificates are issued by whatever hosts the app; `/api/domains/tls-check` answers the "may I issue a certificate for this name?" question that on-demand TLS servers such as Caddy ask. Re-checking DNS on a schedule needs a cron on the chosen host, so for now a domain is re-checked when an owner or admin presses "Check again". Found and fixed along the way: signing out on a workspace rendered the root domain's workspace finder, because a server-action `redirect()` is rendered without going through `proxy.ts`; sign-out now navigates in the browser.
-9. **Launch prerequisites:** email provider (invites, resets, email verification for customer sign-up), wildcard DNS and TLS, Turnstile on organisation registration, Postgres 15+ confirmed, TLS issuance for custom domains on the chosen host, and a scheduled DNS re-check of custom domains.
+9. **Launch prerequisites:** an email provider account (the sending and confirmation code is built: it is configuration now), wildcard DNS and TLS, Turnstile on organisation registration, Postgres 15+ confirmed, TLS issuance for custom domains on the chosen host, and a scheduled DNS re-check of custom domains.
 
 ## 14. Custom domains
 
@@ -358,7 +360,7 @@ The address only decides which workspace a request is for, so a custom domain ne
 
 ## 16. Open questions
 
-1. **Email provider:** which one (Resend, Postmark, SES)? It blocks launch, not development.
-2. **Customer email verification:** with open sign-up, should a customer verify their email before they can open tickets? Recommended: yes, once a provider exists.
+1. **Email provider:** which one (Resend, Postmark, SES)? It blocks launch, not development. *Resend is wired in; another provider is one more sender in `lib/email/send.ts`.*
+2. **Customer email verification:** with open sign-up, should a customer verify their email before they can open tickets? Recommended: yes, once a provider exists. *Decided and built: confirmation is required to open tickets, not to sign in.*
 3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up, and how certificates for custom domains (§14) are issued.
 4. **Organisation sign-up abuse:** is Turnstile plus rate limiting enough, or should new organisations need approval in the super-admin console before going live?

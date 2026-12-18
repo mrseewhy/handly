@@ -20,6 +20,8 @@ import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { PASSWORD_MIN_LENGTH } from "@/lib/registration";
 import { isStaff, normaliseRole, roleLabel } from "@/lib/roles";
 import { workspaceOrigin } from "@/lib/domains/address";
+import { emailDriver, sendEmail } from "@/lib/email/send";
+import { invitationEmail } from "@/lib/email/templates";
 import type { ActionResult } from "@/lib/data/actions/tickets";
 
 /**
@@ -35,7 +37,7 @@ import type { ActionResult } from "@/lib/data/actions/tickets";
 export async function createInvitation(input: {
   email: string;
   role: string;
-}): Promise<ActionResult<{ link: string; email: string }>> {
+}): Promise<ActionResult<{ link: string; email: string; emailed: boolean }>> {
   let actor;
   try {
     actor = await requirePeopleManager();
@@ -96,11 +98,17 @@ export async function createInvitation(input: {
   });
 
   const link = `${await workspaceOrigin(tenant.slug)}/invite/${token}`;
-  console.info(`[invite] ${check.email} to ${tenant.slug} as ${check.role}: ${link}`);
+  const sent = await sendEmail({
+    to: check.email,
+    tag: "invitation",
+    ...invitationEmail({ workspace: tenant.name, inviterName: actor.name, role: check.role, link }),
+  });
+  // With the "log" sender nothing reaches an inbox: the inviter passes the link on.
+  const emailed = sent.ok && emailDriver() !== "log";
 
   await revalidateTenantPath("/admin/admins");
   await revalidateTenantPath("/admin/activity");
-  return { ok: true, data: { link, email: check.email } };
+  return { ok: true, data: { link, email: check.email, emailed } };
 }
 
 /** Cancels an open invitation. Owner or admin only. */
@@ -189,6 +197,8 @@ export async function acceptInvitationNewAccount(
         email: invitation.email,
         password,
         role: invitation.role,
+        // The invitation link was sent to this address.
+        emailVerified: true,
       });
 
       await tx.insert(activityLog).values({
