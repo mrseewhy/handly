@@ -25,6 +25,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 
 import * as schema from "../../lib/db/schema.ts";
 import { scopeAdapterToWorkspace } from "../../lib/auth/scoped-adapter.ts";
+import { handoff } from "../../lib/auth/handoff-plugin.ts";
+import { handoffIdentifier, newHandoffToken } from "../../lib/auth/handoff-token.ts";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -81,6 +83,7 @@ if (!connectionString) {
           organizationId: { type: "string", required: false, input: false },
         },
       },
+      plugins: [handoff()],
     });
   }
 
@@ -185,6 +188,66 @@ if (!connectionString) {
           return true;
         },
       );
+    });
+  });
+
+  describe("handoff into a workspace", () => {
+    /** Stores a handoff token for `userId`, like issueHandoffToken does. */
+    async function mintToken(userId: string, expiresInMs = 60_000): Promise<string> {
+      const token = newHandoffToken();
+      await client.query(
+        `INSERT INTO auth.verification (id, identifier, value, expires_at) VALUES ($1,$2,$3,$4)`,
+        [randomUUID(), handoffIdentifier(token), userId, new Date(Date.now() + expiresInMs)],
+      );
+      return token;
+    }
+
+    async function userIdIn(org: string): Promise<string> {
+      const row = await client.query(
+        `select id from auth."user" where organization_id = $1 and email = $2`,
+        [org, email],
+      );
+      assert.equal(row.rowCount, 1);
+      return row.rows[0].id;
+    }
+
+    async function visit(auth: ReturnType<typeof authFor>, token: string) {
+      const response = await auth.handler(
+        new Request(`http://localhost:3000/api/auth/handoff?token=${encodeURIComponent(token)}`),
+      );
+      return {
+        status: response.status,
+        location: response.headers.get("location"),
+        signedIn: /better-auth\.session_token=[^;]+\./.test(response.headers.get("set-cookie") ?? ""),
+      };
+    }
+
+    it("signs the user in once and sends them to their area", async () => {
+      const token = await mintToken(await userIdIn(orgA));
+
+      const first = await visit(authA, token);
+      assert.equal(first.status, 302);
+      assert.equal(first.location, "/dashboard");
+      assert.equal(first.signedIn, true);
+
+      // Single use: the second visit is refused.
+      const second = await visit(authA, token);
+      assert.equal(second.location, "/sign-in?handoff=expired");
+      assert.equal(second.signedIn, false);
+    });
+
+    it("refuses an expired token", async () => {
+      const token = await mintToken(await userIdIn(orgA), -1_000);
+      const result = await visit(authA, token);
+      assert.equal(result.location, "/sign-in?handoff=expired");
+      assert.equal(result.signedIn, false);
+    });
+
+    it("refuses a token for another workspace's user", async () => {
+      const token = await mintToken(await userIdIn(orgA));
+      const result = await visit(authB, token);
+      assert.equal(result.location, "/sign-in?handoff=expired");
+      assert.equal(result.signedIn, false);
     });
   });
 }

@@ -21,6 +21,7 @@ Pure logic, no database, no session.
 | `tests/ticket-rules.test.ts` | SLA deadline follows priority; `resolvedAt` is stamped, kept or cleared correctly on every status move |
 | `tests/safe-redirect.test.ts` | Post-sign-in `next` stays on our origin (`//`, `/\`, control characters rejected) |
 | `tests/tenant-host.test.ts` | Host → root / www / tenant / invalid; subdomain rules and reserved names; origins; `ROOT_DOMAIN` required in production |
+| `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/roles.test.ts` | Unknown roles fall back to customer; staff and people-manager permissions; landing pages; labels |
 | `tests/scoped-adapter.test.ts` | Every `user` query gets the workspace condition, OR clauses stay inside it, new users land in it, joined sessions from other workspaces are dropped, transactions are scoped |
 | `tests/ai-guardrails.test.ts` | Priority floors only raise, redaction (names, emails, phones, Luhn cards), draft leak blocking, schema rejection, injected-model pipeline |
@@ -40,7 +41,8 @@ so it is safe against the demo database. Skips cleanly if `DATABASE_URL` is unse
 It creates two throwaway workspaces of its own, so it does not depend on the seed.
 `tests/integration/auth.test.ts` runs real Better Auth instances on the scoped
 adapter: one email signing up in two workspaces, passwords and sessions that do
-not cross over, and reset links and tokens that stay in their workspace.
+not cross over, reset links and tokens that stay in their workspace, and the
+handoff endpoint (signs in once, refuses expired tokens and other workspaces' users).
 
 Protects: ticket numbers starting at HND-1 per workspace and never repeating;
 composite foreign keys refusing cross-workspace assignees, creators, replies,
@@ -65,6 +67,7 @@ e2e/tenancy.spec.ts      workspace finder, subdomain routing, suspended workspac
 e2e/workspace-accounts.spec.ts  one email in two workspaces, no cross-workspace sign-in, suspension ends sessions
 e2e/isolation.spec.ts    Acme cannot see Globex's tickets, people, activity or attachments (and vice versa), even where ids collide
 e2e/roles.spec.ts        agents cannot manage people; owner row is fixed; customer → agent → admin → removed; owner cannot delete their account
+e2e/onboarding.spec.ts   register an organisation and land signed in; taken/reserved subdomains; invitations (new and existing accounts, single use, not valid in another workspace); ownership transfer
 ```
 
 Tests run in the seeded `acme` workspace (`baseURL` is `http://acme.localhost:3300`);

@@ -132,7 +132,7 @@ export default function FeaturesPage() {
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground md:text-base">
           Start the 14-day trial — no credit card, no sales call required.
         </p>
-        <ButtonLink href="/contact" size="lg" className="mt-6">
+        <ButtonLink href="/register" size="lg" className="mt-6">
           Start free trial
           <ArrowRight className="h-4 w-4" aria-hidden />
         </ButtonLink>

@@ -22,8 +22,8 @@ npm run db:seed           # demo users and tickets
 npm run dev               # http://localhost:3000
 ```
 
-Handly is multi-tenant: the root domain serves marketing, and each organisation
-has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
+Handly is multi-tenant: the root domain serves marketing and organisation
+sign-up (`/register`), and each organisation has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
 resolve `*.localhost` without a hosts-file change). The seed creates two
 workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
 prints their sign-ins; `http://initech.localhost:3000` shows a suspended

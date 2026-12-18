@@ -22,10 +22,13 @@ const formRules = {
 export function SignInForm({
   next,
   workspace,
+  notice,
 }: {
   next?: string | null;
   /** The organisation's name, from the subdomain this form is served on. */
   workspace: string;
+  /** An informational message to show above the form. */
+  notice?: string;
 }) {
   const { toast } = useToast();
   const { values, errors, setValue, touchAll, isValid } = useFormFields({
@@ -88,6 +91,12 @@ export function SignInForm({
               Sign in to {workspace} on Handly.
             </p>
           </div>
+
+          {notice && (
+            <p role="status" className="mb-4 rounded-md bg-surface-muted px-3 py-2 text-center text-sm text-muted-foreground">
+              {notice}
+            </p>
+          )}
 
           <Card>
             <CardContent className="p-6">

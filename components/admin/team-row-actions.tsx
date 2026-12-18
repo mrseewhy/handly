@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog, DangerSummary } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import type { Person } from "@/lib/view-types";
-import { removeFromTeam, setStaffRole } from "@/lib/data/actions/tickets";
+import { removeFromTeam, setStaffRole, transferOwnership } from "@/lib/data/actions/tickets";
 
 /**
  * Role switch (admin ↔ agent) and removal for one teammate.
@@ -14,9 +14,17 @@ import { removeFromTeam, setStaffRole } from "@/lib/data/actions/tickets";
  * Rendered only for rows the viewer may change: never the owner, never the
  * viewer themselves. The server actions enforce the same rules.
  */
-export function TeamRowActions({ member }: { member: Person }) {
+export function TeamRowActions({
+  member,
+  canTransferOwnership = false,
+}: {
+  member: Person;
+  /** The viewer is the owner and this member is an admin. */
+  canTransferOwnership?: boolean;
+}) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const nextRole = member.role === "admin" ? "agent" : "admin";
@@ -52,8 +60,55 @@ export function TeamRowActions({ member }: { member: Person }) {
     });
   }
 
+  function transfer() {
+    startTransition(async () => {
+      const result = await transferOwnership(member.id);
+      setTransferOpen(false);
+      if (!result.ok) {
+        toast({ tone: "error", title: "Could not transfer ownership", description: result.error });
+        return;
+      }
+      toast({
+        tone: "success",
+        title: "Ownership transferred",
+        description: `${member.name} now owns this workspace. You are an admin.`,
+      });
+    });
+  }
+
   return (
     <>
+      {canTransferOwnership && (
+        <>
+          <ConfirmDialog
+            open={transferOpen}
+            onOpenChange={setTransferOpen}
+            title="Transfer ownership"
+            description="They become the owner of this workspace and you become an admin. Only the new owner can transfer it back."
+            actionLabel="Transfer ownership"
+            onConfirm={transfer}
+          >
+            <DangerSummary
+              label="New owner"
+              value={
+                <span className="flex items-center gap-2">
+                  <Avatar initials={member.initials} size="sm" />
+                  <span className="text-sm font-medium">{member.name}</span>
+                </span>
+              }
+            />
+          </ConfirmDialog>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setTransferOpen(true)}
+            disabled={pending}
+            aria-label={`Make ${member.name} the owner`}
+          >
+            Make owner
+          </Button>
+        </>
+      )}
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}

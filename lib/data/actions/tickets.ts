@@ -764,6 +764,55 @@ export async function removeFromTeam(userId: string): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
+/**
+ * Hands the workspace to an admin. Owner only. The current owner becomes an
+ * admin in the same transaction, so there is always exactly one owner
+ * (docs/multi-tenancy.md §6).
+ */
+export async function transferOwnership(userId: string): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requireActor();
+  } catch {
+    return fail("You must be signed in.");
+  }
+  if (actor.role !== "owner") return fail("Only the owner can transfer ownership.");
+  if (userId === actor.id) return fail("You already own this workspace.");
+
+  const target = await findMember(actor.organizationId, userId);
+  if (!target || target.role !== "admin") return fail("Ownership can only go to an admin.");
+  if (target.suspendedAt) return fail("Restore that account before making it the owner.");
+
+  await db.transaction(async (tx) => {
+    // Demote first, so the two-owners state never exists, even mid-transaction.
+    await tx
+      .update(user)
+      .set({ role: "admin", updatedAt: new Date() })
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, actor.id)));
+    await tx
+      .update(user)
+      .set({ role: "owner", updatedAt: new Date() })
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, userId)));
+
+    await tx.insert(activityLog).values({
+      id: randomUUID(),
+      organizationId: actor.organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      kind: "admin",
+      action: "transferred ownership to",
+      target: target.name,
+      href: "/admin/admins",
+      createdAt: new Date(),
+    });
+  });
+
+  await revalidateTenantPath("/admin/admins");
+  await revalidateTenantPath("/admin/activity");
+  await revalidateTenantPath("/admin");
+  return { ok: true, data: undefined };
+}
+
 /* ------------------------------------------------------------------ */
 /* Notifications (all)                                                 */
 /* ------------------------------------------------------------------ */

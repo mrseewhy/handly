@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { ShieldCheck, UserPlus } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { listTeam } from "@/lib/data/dal/people";
+import { listOpenInvitations } from "@/lib/data/dal/invitations";
+import { InvitePanel } from "@/components/admin/invite-panel";
 import { formatDate } from "@/lib/format";
 import { Breadcrumbs } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
@@ -23,7 +25,7 @@ const statusBadge: Record<string, string> = {
 /** The workspace's team: owner, admins and agents. Owner or admin only. */
 export default async function TeamPage() {
   const viewer = await requirePeopleManagerPage();
-  const team = await listTeam();
+  const [team, invitations] = await Promise.all([listTeam(), listOpenInvitations()]);
 
   return (
     <div className="space-y-6">
@@ -83,7 +85,10 @@ export default async function TeamPage() {
                     <span className="flex justify-end gap-1">
                       {/* Nobody changes the owner, or themselves. */}
                       {admin.role !== "owner" && admin.id !== viewer.id && (
-                        <TeamRowActions member={admin} />
+                        <TeamRowActions
+                          member={admin}
+                          canTransferOwnership={viewer.role === "owner" && admin.role === "admin"}
+                        />
                       )}
                     </span>
                   </td>
@@ -94,21 +99,7 @@ export default async function TeamPage() {
         </CardContent>
       </Card>
 
-      {/* Staff invitations arrive in step 5 of docs/multi-tenancy.md. */}
-      <Card>
-        <CardContent className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle text-primary">
-            <UserPlus className="h-4 w-4" aria-hidden />
-          </span>
-          <div>
-            <p className="text-sm font-medium">Adding teammates</p>
-            <p className="text-[13px] text-muted-foreground">
-              Email invitations are coming. For now, anyone with an account in this workspace can be
-              made an agent from the Users page, then an admin here.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <InvitePanel invitations={invitations} />
 
       <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
         <ShieldCheck className="h-4 w-4 text-success" aria-hidden />

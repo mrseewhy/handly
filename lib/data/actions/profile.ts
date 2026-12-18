@@ -114,7 +114,7 @@ export async function deleteOwnAccount(input: {
   if (actor.role === "owner") {
     return {
       ok: false,
-      error: "You own this workspace, so your account cannot be deleted yet. Ownership transfer is coming.",
+      error: "You own this workspace. Transfer ownership to an admin on the Team page first.",
     };
   }
 

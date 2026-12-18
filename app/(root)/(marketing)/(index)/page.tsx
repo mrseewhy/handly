@@ -61,7 +61,7 @@ export default function HomePage() {
             your team answers the right ticket first, every time.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <ButtonLink href="/contact" size="lg">
+            <ButtonLink href="/register" size="lg">
               Start free trial
               <ArrowRight className="h-4 w-4" aria-hidden />
             </ButtonLink>
@@ -113,7 +113,7 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
-            <ButtonLink href="/contact" className="mt-8">
+            <ButtonLink href="/register" className="mt-8">
               Try Handly free
             </ButtonLink>
           </div>

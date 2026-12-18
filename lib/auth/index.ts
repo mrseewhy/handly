@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { getRootDomain, parseHost, protocolFor } from "@/lib/tenant-host";
 import { scopeAdapterToWorkspace } from "@/lib/auth/scoped-adapter";
+import { handoff } from "@/lib/auth/handoff-plugin";
 
 /**
  * Better Auth, one instance per workspace (docs/multi-tenancy.md §5).
@@ -141,7 +142,9 @@ const createAuth = (organizationId: string) =>
       updateAge: 60 * 60 * 24, // refresh once a day
     },
 
-    plugins: [nextCookies()],
+    // handoff: signs someone in on this host from a single-use token (sign-up
+    // on the root domain, accepted invitations). nextCookies must stay last.
+    plugins: [handoff(), nextCookies()],
   });
 
 export type Auth = ReturnType<typeof createAuth>;

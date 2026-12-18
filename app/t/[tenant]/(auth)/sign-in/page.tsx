@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; handoff?: string }>;
 }) {
   // Read the post-sign-in destination on the server: `proxy.ts` sets `next`
   // when it bounces an unauthenticated visit. Keeping this out of the client
@@ -19,8 +19,13 @@ export default async function SignInPage({
   await redirectIfSignedIn();
   // The tenant layout has already handled missing and suspended workspaces;
   // getTenant() rather than requireTenant() so this page does not throw too.
-  const [{ next }, tenant] = await Promise.all([searchParams, getTenant()]);
+  const [{ next, handoff }, tenant] = await Promise.all([searchParams, getTenant()]);
   const safeNext = safeRedirectPath(next);
+  // Set by the handoff endpoint when a sign-up or invitation link was stale.
+  const notice =
+    handoff === "expired"
+      ? "That sign-in link has expired or was already used. Sign in with your email and password."
+      : undefined;
 
-  return <SignInForm next={safeNext} workspace={tenant?.name ?? ""} />;
+  return <SignInForm next={safeNext} workspace={tenant?.name ?? ""} notice={notice} />;
 }
