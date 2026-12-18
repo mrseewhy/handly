@@ -78,7 +78,7 @@ export default async function ActivityLogPage({
         <div className="space-y-6">
           {groups.map((group) => (
             <section key={group.day} aria-label={group.day}>
-              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-subtle-foreground">
+              <h2 className="mb-2 text-xs font-semibold text-subtle-foreground">
                 {group.day}
               </h2>
               <Card>

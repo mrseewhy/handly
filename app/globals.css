@@ -8,107 +8,109 @@
 /* ------------------------------------------------------------------ */
 
 :root {
-  /* Brand */
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-active: #3730a3;
+  /* Brand: carbon-copy ink on form paper, canary for AI suggestions */
+  --primary: #24358f;
+  --primary-hover: #1c2a75;
+  --primary-active: #162160;
   --primary-foreground: #ffffff;
-  --primary-subtle: #eef0ff;
-  --accent: #f59e0b;
-  --accent-foreground: #1f1300;
+  --primary-subtle: #e6e9f7;
+  --accent: #f5d547;
+  --accent-foreground: #2a2200;
+  --accent-subtle: #fdf6d3;
 
   /* Neutrals */
-  --background: #fafafb;
+  --background: #f4f5f7;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-muted: #f3f3f6;
-  --border: #e4e4ea;
-  --border-strong: #cfcfd8;
-  --foreground: #14141f;
-  --muted-foreground: #5b5b6e;
-  --subtle-foreground: #8a8a9c;
+  --surface-muted: #eceef3;
+  --border: #dadde7;
+  --border-strong: #bcc1d3;
+  --foreground: #161d45;
+  --muted-foreground: #4f5677;
+  --subtle-foreground: #7f86a3;
 
   /* Semantic */
-  --success: #059669;
-  --success-subtle: #e6f7f0;
-  --warning: #d97706;
-  --warning-subtle: #fef3e2;
-  --danger: #e11d48;
-  --danger-subtle: #ffe8ee;
-  --info: #0284c7;
-  --info-subtle: #e4f4fc;
+  --success: #0f7a52;
+  --success-subtle: #e3f4ec;
+  --warning: #b45f06;
+  --warning-subtle: #fdf0dc;
+  --danger: #c2342b;
+  --danger-subtle: #fbe7e5;
+  --info: #1d6fb8;
+  --info-subtle: #e3eff9;
 
   /* Ticket status */
-  --status-open: #0284c7;
-  --status-progress: #7c3aed;
-  --status-pending: #d97706;
-  --status-hold: #64748b;
-  --status-resolved: #059669;
-  --status-closed: #6b7280;
+  --status-open: #1d6fb8;
+  --status-progress: #6d3fc4;
+  --status-pending: #b45f06;
+  --status-hold: #5d6684;
+  --status-resolved: #0f7a52;
+  --status-closed: #6b7088;
 
   /* Priority */
-  --priority-urgent: #e11d48;
-  --priority-high: #ea580c;
-  --priority-medium: #d97706;
-  --priority-low: #64748b;
+  --priority-urgent: #c2342b;
+  --priority-high: #c4520f;
+  --priority-medium: #b45f06;
+  --priority-low: #5d6684;
 
   /* Focus */
-  --ring: #4f46e5;
+  --ring: #24358f;
 
   /* Shape */
-  --radius: 0.5rem;
+  --radius: 0.375rem;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgb(20 20 31 / 0.06);
-  --shadow-md: 0 4px 12px rgb(20 20 31 / 0.08);
-  --shadow-lg: 0 12px 32px rgb(20 20 31 / 0.12);
+  /* Shadows: tinted with ink, never neutral grey */
+  --shadow-sm: 0 1px 0 rgb(22 29 69 / 0.06);
+  --shadow-md: 0 1px 0 rgb(22 29 69 / 0.05), 0 6px 16px -6px rgb(22 29 69 / 0.14);
+  --shadow-lg: 0 2px 0 rgb(22 29 69 / 0.05), 0 18px 40px -12px rgb(22 29 69 / 0.22);
 }
 
 .dark {
-  --primary: #818cf8;
-  --primary-hover: #a5b4fc;
-  --primary-active: #c7d2fe;
-  --primary-foreground: #0b0b12;
-  --primary-subtle: #1e1f4b;
-  --accent: #fbbf24;
-  --accent-foreground: #1f1300;
+  --primary: #a9b6ff;
+  --primary-hover: #c4cdff;
+  --primary-active: #dbe1ff;
+  --primary-foreground: #0e1230;
+  --primary-subtle: #222a63;
+  --accent: #f5d547;
+  --accent-foreground: #2a2200;
+  --accent-subtle: #3a3317;
 
-  --background: #0b0b12;
-  --surface: #13131d;
-  --surface-elevated: #1b1b28;
-  --surface-muted: #171722;
-  --border: #2a2a3a;
-  --border-strong: #3b3b50;
-  --foreground: #f2f2f7;
-  --muted-foreground: #9a9ab0;
-  --subtle-foreground: #6e6e85;
+  --background: #0e1230;
+  --surface: #151a3d;
+  --surface-elevated: #1c2250;
+  --surface-muted: #121738;
+  --border: #2a3163;
+  --border-strong: #3a4380;
+  --foreground: #e9ecf8;
+  --muted-foreground: #a3aacb;
+  --subtle-foreground: #737da8;
 
-  --success: #34d399;
-  --success-subtle: #0c2a21;
-  --warning: #fbbf24;
-  --warning-subtle: #2e2008;
-  --danger: #fb7185;
-  --danger-subtle: #33121b;
-  --info: #38bdf8;
-  --info-subtle: #0a2535;
+  --success: #4fd1a0;
+  --success-subtle: #10332c;
+  --warning: #f3b94e;
+  --warning-subtle: #382a12;
+  --danger: #ff8a7f;
+  --danger-subtle: #3d1a22;
+  --info: #6cb8f5;
+  --info-subtle: #13294a;
 
-  --status-open: #38bdf8;
-  --status-progress: #a78bfa;
-  --status-pending: #fbbf24;
-  --status-hold: #94a3b8;
-  --status-resolved: #34d399;
-  --status-closed: #9ca3af;
+  --status-open: #6cb8f5;
+  --status-progress: #b9a0ff;
+  --status-pending: #f3b94e;
+  --status-hold: #a3aacb;
+  --status-resolved: #4fd1a0;
+  --status-closed: #8f97bb;
 
-  --priority-urgent: #fb7185;
-  --priority-high: #fb923c;
-  --priority-medium: #fbbf24;
-  --priority-low: #94a3b8;
+  --priority-urgent: #ff8a7f;
+  --priority-high: #ffa66b;
+  --priority-medium: #f3b94e;
+  --priority-low: #a3aacb;
 
-  --ring: #818cf8;
+  --ring: #a9b6ff;
 
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.5);
-  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
+  --shadow-sm: 0 1px 0 rgb(0 0 0 / 0.3);
+  --shadow-md: 0 1px 0 rgb(0 0 0 / 0.3), 0 8px 20px -8px rgb(0 0 0 / 0.55);
+  --shadow-lg: 0 2px 0 rgb(0 0 0 / 0.3), 0 20px 44px -12px rgb(0 0 0 / 0.65);
 }
 
 /* Expose tokens as Tailwind utilities: bg-surface, text-muted-foreground, etc. */
@@ -120,6 +122,7 @@
   --color-primary-subtle: var(--primary-subtle);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-subtle: var(--accent-subtle);
 
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -163,8 +166,9 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  /* No monospace: ticket numbers and data use Archivo condensed (see .font-mono below). */
+  --font-mono: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -176,6 +180,16 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -195,4 +209,77 @@
     }
   }
 
+}
+
+/* ------------------------------------------------------------------ */
+/* Archivo widths (designsystem.md §4)                                 */
+/* ------------------------------------------------------------------ */
+
+/* Ticket numbers, counts, timers: condensed and tabular. Unlayered so it
+   adds to Tailwind's font-mono utility instead of fighting it. */
+.font-mono,
+.font-ticket {
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-stretch: 78%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Headlines: wide and heavy, like the printed header of a form. */
+.font-display {
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 0.98;
+}
+
+/* Section headings in the marketing site: a step narrower than display. */
+.font-heading {
+  font-stretch: 108%;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Page titles inside the app. */
+h1.app-title {
+  font-stretch: 108%;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Perforated tear line between a ticket and its stub. */
+.perforation {
+  background-image: radial-gradient(circle at center, var(--background) 3.5px, transparent 4px);
+  background-size: 100% 14px;
+  background-repeat: repeat-y;
+}
+
+/* The one orchestrated moment: the AI suggestion arrives on the hero ticket. */
+@keyframes suggest-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes highlight-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+.suggest-in {
+  animation: suggest-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) 900ms both;
+}
+.highlight-sweep {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  animation: highlight-sweep 520ms cubic-bezier(0.3, 0.6, 0.2, 1) 1250ms both;
+  color: var(--accent-foreground);
 }

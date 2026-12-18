@@ -86,7 +86,7 @@ export function SignInForm({
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-sm">
           <div className="mb-6 text-center">
-            <h1 className="text-3xl font-semibold tracking-tight">Welcome back</h1>
+            <h1 className="app-title text-3xl">Welcome back</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Sign in to {workspace} on Handly.
             </p>

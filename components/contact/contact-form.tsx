@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Mail, MapPin, MessageCircle } from "lucide-react";
+import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -16,37 +16,25 @@ import { rules, useFormFields } from "@/lib/use-form-fields";
 import { useState } from "react";
 import { submitContactMessage } from "@/lib/data/actions/contact";
 
-const channels = [
+const expectations = [
   {
-    icon: Mail,
-    title: "Email us",
-    detail: "hello@handly.app",
-    note: "We reply within one business day.",
+    title: "Who reads it",
+    detail: "The people who build Handly. Your message lands in our own inbox, not a mailing list.",
   },
   {
-    icon: MessageCircle,
-    title: "Sales questions",
-    detail: "sales@handly.app",
-    note: "Plans, invoicing, and migrations.",
+    title: "What to ask",
+    detail: "Plans and pricing, a workspace you've set up, a custom domain that won't verify, or anything else.",
   },
   {
-    icon: Clock,
-    title: "Support hours",
-    detail: "Mon–Fri, 08:00–18:00 UTC",
-    note: "Enterprise plans include 24/7.",
-  },
-  {
-    icon: MapPin,
-    title: "Office",
-    detail: "Lisbon, Portugal",
-    note: "Fully remote team, four time zones.",
+    title: "How we reply",
+    detail: "By email, to the address you give here.",
   },
 ];
 
 const TOPICS = [
   { value: "sales", label: "Sales and pricing" },
   { value: "support", label: "Product support" },
-  { value: "migration", label: "Migration help" },
+  { value: "migration", label: "Moving to Handly" },
   { value: "other", label: "Something else" },
 ];
 
@@ -96,29 +84,21 @@ export function ContactForm() {
 
   return (
     <>
-      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:px-6 lg:grid-cols-[1fr_1.2fr] lg:px-8">
-        <div className="space-y-4">
-          {channels.map((c) => (
-            <Card key={c.title} className="p-5">
-              <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle text-primary">
-                  <c.icon className="h-4 w-4" aria-hidden />
-                </span>
-                <div>
-                  <p className="text-sm font-medium">{c.title}</p>
-                  <p className="mt-0.5 text-sm text-foreground">{c.detail}</p>
-                  <p className="mt-0.5 text-[13px] text-muted-foreground">{c.note}</p>
-                </div>
-              </div>
-            </Card>
+      <section className="mx-auto grid max-w-6xl gap-12 px-5 pb-20 md:px-8 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+        <dl className="h-fit divide-y divide-border border-y border-border">
+          {expectations.map((item) => (
+            <div key={item.title} className="py-5">
+              <dt className="text-[17px] font-semibold text-foreground">{item.title}</dt>
+              <dd className="mt-1.5 max-w-md text-[15px] leading-relaxed text-muted-foreground">{item.detail}</dd>
+            </div>
           ))}
-        </div>
+        </dl>
 
         <Card className="h-fit">
           <CardContent className="space-y-4 p-6">
             <div>
               <h2 className="text-lg font-semibold">
-                {sent ? "Thanks — we will be in touch" : "Send a message"}
+                {sent ? "Message sent" : "Send a message"}
               </h2>
             </div>
 
@@ -128,8 +108,7 @@ export function ContactForm() {
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success/20 text-success">
                     <Mail className="h-3.5 w-3.5" aria-hidden />
                   </span>
-                  We received your message and will reply within one business day. It has been
-                  saved to our support inbox.
+                  We received your message and will reply to {values.email} by email.
                 </p>
               </div>
             ) : (

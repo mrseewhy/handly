@@ -64,7 +64,7 @@ export function TicketRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-3">
-        <StatusBadge status={ticket.status} className="hidden sm:inline-flex" />
+        <StatusBadge status={ticket.status} className="max-sm:hidden" />
         <SlaBadge state={ticket.slaState} deadline={ticket.slaDeadline} className="hidden md:inline-flex" />
         {assigneeInitials ? (
           <Avatar initials={assigneeInitials} size="sm" />

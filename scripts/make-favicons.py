@@ -9,48 +9,38 @@ from PIL import Image, ImageDraw
 SS = 8  # supersample factor
 BASE = 32  # design grid matches app/icon.svg viewBox
 
-BRAND_TOP = (0x4F, 0x46, 0xE5)
-BRAND_BOTTOM = (0x37, 0x30, 0xA3)
-
-
-def _lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+INK = (0x24, 0x35, 0x8F)
+WHITE = (255, 255, 255, 255)
 
 
 def render(size: int) -> Image.Image:
     w = size * SS
-    img = Image.new("RGBA", (w, w), (0, 0, 0, 0))
-
-    # Gradient background, painted through a rounded-rect mask.
-    grad = Image.new("RGBA", (w, w))
-    gd = ImageDraw.Draw(grad)
-    for y in range(w):
-        for_x = y / max(w - 1, 1)
-        gd.line([(0, y), (w, y)], fill=_lerp(BRAND_TOP, BRAND_BOTTOM, for_x))
-
-    mask = Image.new("L", (w, w), 0)
-    radius = 7 / BASE * w
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, w - 1], radius=radius, fill=255)
-    img.paste(grad, (0, 0), mask)
-
-    # The "H" mark: three rounded strokes on the 32-unit grid.
-    draw = ImageDraw.Draw(img)
     scale = w / BASE
-    stroke = 3.2 * scale
-    r = stroke / 2
+    img = Image.new("RGBA", (w, w), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Ticket body: rounded rect x 1..31, y 4..28, rx 4.
+    draw.rounded_rectangle(
+        [1 * scale, 4 * scale, 31 * scale - 1, 28 * scale - 1], radius=4 * scale, fill=INK
+    )
+    # Side notches: punch out circles centred on the edges (r 4.5).
+    r = 4.5 * scale
+    for cx in (1 * scale, 31 * scale):
+        cy = 16 * scale
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 0))
+
+    # The "H": three rounded strokes on the 32-unit grid.
+    stroke = 3 * scale
+    sr = stroke / 2
 
     def line(x1, y1, x2, y2):
-        draw.line(
-            [(x1 * scale, y1 * scale), (x2 * scale, y2 * scale)],
-            fill=(255, 255, 255, 255),
-            width=round(stroke),
-        )
+        draw.line([(x1 * scale, y1 * scale), (x2 * scale, y2 * scale)], fill=WHITE, width=round(stroke))
         for cx, cy in ((x1 * scale, y1 * scale), (x2 * scale, y2 * scale)):
-            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
+            draw.ellipse([cx - sr, cy - sr, cx + sr, cy + sr], fill=WHITE)
 
-    line(10.5, 8.5, 10.5, 23.5)  # left stem
-    line(21.5, 8.5, 21.5, 23.5)  # right stem
-    line(10.5, 16, 21.5, 16)  # crossbar
+    line(11.5, 10, 11.5, 22)  # left stem
+    line(20.5, 10, 20.5, 22)  # right stem
+    line(11.5, 16, 20.5, 16)  # crossbar
 
     return img.resize((size, size), Image.LANCZOS)
 

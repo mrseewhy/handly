@@ -118,7 +118,7 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       {item.count !== undefined && (
         <span
           className={cn(
-            "ml-auto rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums",
+            "ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold",
             item.countTone === "danger"
               ? "bg-danger-subtle text-danger"
               : "bg-surface-muted text-muted-foreground",
@@ -147,7 +147,7 @@ function SidebarNav({
     <nav aria-label="Primary" className="flex-1 space-y-6 overflow-y-auto p-3">
       {sections.map((section) => (
         <div key={section.title}>
-          <p className="px-3 pb-2 text-xs font-medium uppercase tracking-wide text-subtle-foreground">
+          <p className="px-3 pb-1.5 text-[13px] font-semibold text-subtle-foreground">
             {section.title}
           </p>
           <div className="space-y-0.5">

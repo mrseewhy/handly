@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { HydrationMarker } from "@/components/hydration-marker";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// One family, three widths: wide for headlines, normal for reading,
+// condensed for ticket numbers (designsystem.md §4).
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
+  axes: ["wdth"],
 });
 
 export const metadata: Metadata = {
   title: "Handly",
-  description: "Customer support and ticket management",
+  description:
+    "A help desk for your company at its own address: tickets, SLA timers, and AI triage and reply drafts that an agent always approves.",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -39,7 +42,7 @@ export default function RootLayout({
             Rendered server-side: React 19.2 refuses client-rendered scripts. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className={archivo.variable}>
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
           <HydrationMarker />

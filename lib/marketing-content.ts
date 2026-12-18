@@ -1,102 +1,108 @@
 /**
  * Static marketing copy. Not part of the database: these are fixed product
- * pages (features, pricing, testimonials) whose content is edited with code,
- * not by users, so it lives here instead of being seeded into Postgres.
+ * pages whose content is edited with code, not by users.
+ *
+ * Every claim here describes something the app does today. When a feature
+ * ships or changes, update this file in the same change.
  */
 
-export const marketingFeatures = [
+/** One ticket's life, in order. Rendered as a numbered sequence. */
+export const ticketJourney = [
   {
-    icon: "Inbox",
-    title: "Unified inbox",
-    description:
-      "Email, chat, and web form tickets land in one calm queue with SLA timers and clear priorities.",
+    who: "Customer",
+    title: "Opens a ticket",
+    body: "On your workspace, with a subject, a category and files up to 10 MB. They confirm their email first, so every ticket has a real address behind it.",
   },
   {
-    icon: "Workflow",
-    title: "Smart workflows",
-    description:
-      "Route tickets by topic, priority, or workload. Escalations happen automatically before SLAs break.",
+    who: "AI",
+    title: "Suggests triage",
+    body: "A category, a priority and a one-line summary appear for your team in the background. Security, outage, data-loss and legal language always raises the priority.",
   },
   {
-    icon: "MessagesSquare",
-    title: "Shared conversations",
-    description:
-      "Internal notes, canned replies, and collision detection keep your whole team on the same page.",
+    who: "Agent",
+    title: "Replies",
+    body: "Writes from scratch or asks for a draft grounded in your resolved tickets. Internal notes stay with your team, and customers never see them.",
   },
   {
-    icon: "BarChart3",
-    title: "Insightful reports",
-    description:
-      "First response time, resolution time, and satisfaction trends — ready for your Monday stand-up.",
-  },
-  {
-    icon: "ShieldCheck",
-    title: "Enterprise security",
-    description:
-      "SSO, two-factor authentication, granular roles, and a full audit log of every action.",
-  },
-  {
-    icon: "Bot",
-    title: "Assistive automation",
-    description:
-      "Draft replies, tag tickets, and detect sentiment automatically — your agents stay in control.",
+    who: "Your team",
+    title: "Resolves on time",
+    body: "SLA timers run from the moment the ticket opens: 4 hours for urgent, 8 for high, 24 for medium and 72 for low.",
   },
 ];
 
-export const marketingTestimonials = [
+/** What the AI is allowed to do, and what it never does. */
+export const aiDoes = [
+  "Suggests a category, priority and summary for every new ticket",
+  "Drafts a reply from up to three similar tickets your team resolved",
+  "Flags refunds, credits and deadlines for an agent to check",
+  "Tells the agent which past tickets a draft was based on",
+];
+
+export const aiNever = [
+  "Changes a ticket or sends a message without an agent",
+  "Reads another workspace's tickets, or your internal notes",
+  "Sees names, emails, phone or card numbers from past tickets",
+  "Goes past the daily allowance set for your workspace",
+];
+
+/** The workspace spec sheet on the home and features pages. */
+export const workspaceSpec = [
   {
-    quote:
-      "Handly cut our first response time from 6 hours to 40 minutes. The queue finally tells the truth about what matters.",
-    name: "Maya Lindqvist",
-    role: "Head of support, Nordic Home",
-    initials: "ML",
+    term: "Address",
+    detail: "Your own subdomain from the first minute, like acme.handly.app. Add your own domain, like support.acme.com, whenever you're ready.",
   },
   {
-    quote:
-      "We migrated 40,000 tickets in an afternoon. Our agents needed zero training — the queue reads like a to-do list.",
-    name: "Jonas Weber",
-    role: "COO, Kranich Software",
-    initials: "JW",
+    term: "Team",
+    detail: "Invite people by email as owners, admins or agents. Owners and admins manage people and settings; agents work the queue.",
   },
   {
-    quote:
-      "The internal notes and collision detection alone paid for the plan. No more double replies to angry customers.",
-    name: "Amara Diallo",
-    role: "Support lead, Sahel Cloud",
-    initials: "AD",
+    term: "Customers",
+    detail: "Sign up on your workspace, confirm their email, then open and follow their tickets. They never see another company's desk.",
+  },
+  {
+    term: "Queues",
+    detail: "Unanswered, answered and all tickets, with search, assignment, status, priority and SLA time on every row.",
+  },
+  {
+    term: "Record",
+    detail: "An activity log of who changed what, and notifications when a ticket you care about moves.",
+  },
+  {
+    term: "Protection",
+    detail: "Every query is filtered by workspace. Sign-up is checked for bots, and password resets and invitations arrive by email.",
   },
 ];
 
 export const marketingFaq = [
   {
-    question: "Is there a free trial?",
+    question: "What does my team get when we sign up?",
     answer:
-      "Yes — every plan starts with a 14-day free trial. No credit card required, and you keep every setting if you continue.",
+      "A workspace at its own subdomain, with you as the owner. Invite your team, share the address with customers, and tickets start arriving.",
   },
   {
-    question: "Can I change plans later?",
+    question: "Can we use our own domain?",
     answer:
-      "Any time. Upgrades apply immediately with prorated billing; downgrades take effect at the end of your cycle.",
+      "Yes. Owners and admins add a domain like support.yourcompany.com and point a CNAME record at Handly. The subdomain keeps working too.",
   },
   {
-    question: "How does per-seat billing work?",
+    question: "Do we have to use the AI features?",
     answer:
-      "You pay for admins and agents who can reply to tickets. Customers and read-only viewers are always free.",
+      "No. Handly works fully without them. When they're on, every suggestion and draft waits for an agent to apply, edit or dismiss it.",
   },
   {
-    question: "Do you offer data migration?",
+    question: "Is our support history used for other companies?",
     answer:
-      "The Starter plan includes CSV import. Team and Enterprise plans include guided migration from Zendesk, Intercom, and Help Scout.",
+      "Never. Reply drafts only draw on resolved tickets from your own workspace, with names and contact details removed first. Internal notes are never used.",
   },
   {
-    question: "Is Handly GDPR compliant?",
+    question: "Who counts as a seat?",
     answer:
-      "Yes. Data is hosted in the EU and US, we sign DPAs on request, and you can export or delete every customer record.",
+      "Owners, admins and agents: the people who reply to tickets. Customers who open tickets are always free.",
   },
   {
-    question: "What support do I get?",
+    question: "Can I move ownership to someone else?",
     answer:
-      "Email support on all plans, live chat on Team, and a dedicated success manager plus 99.9% uptime SLA on Enterprise.",
+      "Yes. The owner can hand the workspace to another admin from the team page, and stays on as an admin.",
   },
 ];
 
@@ -104,50 +110,45 @@ export const pricingPlans = [
   {
     name: "Starter",
     price: "$9",
-    period: "per agent / month",
-    description: "For small teams getting support off email.",
-    cta: "Start free trial",
+    period: "per seat, monthly",
+    description: "A shared help desk for a small team.",
+    cta: "Create a workspace",
     highlight: false,
     features: [
-      "3 inboxes (email, chat, form)",
-      "Unlimited customers",
-      "SLA timers & priorities",
-      "Canned replies",
-      "CSV import",
-      "Email support",
+      "Your own subdomain",
+      "Unlimited customers and tickets",
+      "SLA timers, priorities and categories",
+      "Internal notes and attachments",
+      "Owner, admin and agent roles",
+      "Activity log and notifications",
     ],
   },
   {
     name: "Team",
     price: "$24",
-    period: "per agent / month",
-    description: "For growing teams that need automation and insight.",
-    cta: "Start free trial",
+    period: "per seat, monthly",
+    description: "For teams that want AI help and their own domain.",
+    cta: "Create a workspace",
     highlight: true,
-    badge: "Most popular",
+    badge: "Includes AI",
     features: [
       "Everything in Starter",
-      "Unlimited inboxes",
-      "Saved views & custom fields",
-      "Automation rules & macros",
-      "Reports & satisfaction surveys",
-      "Live chat support",
+      "AI triage on every new ticket",
+      "AI reply drafts from your resolved tickets",
+      "Your own domain, like support.acme.com",
+      "Daily AI allowance per workspace",
     ],
   },
   {
-    name: "Enterprise",
-    price: "Custom",
-    period: "billed annually",
-    description: "For organizations with advanced security needs.",
-    cta: "Contact sales",
+    name: "Custom",
+    price: "Let's talk",
+    period: "",
+    description: "For larger teams with a higher ticket volume.",
+    cta: "Contact us",
     highlight: false,
     features: [
       "Everything in Team",
-      "SSO / SAML & SCIM",
-      "Audit log & data residency",
-      "99.9% uptime SLA",
-      "Dedicated success manager",
-      "Guided migration",
+      "A higher daily AI allowance",
     ],
   },
 ];

@@ -44,7 +44,7 @@ export default async function ManageUsersPage() {
         <table className="w-full text-sm">
           <caption className="sr-only">Customer accounts</caption>
           <thead>
-            <tr className="bg-surface-muted text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <tr className="bg-surface-muted text-left text-xs font-semibold text-muted-foreground">
               <th scope="col" className="px-4 py-2.5">User</th>
               <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Joined</th>
               <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Tickets</th>

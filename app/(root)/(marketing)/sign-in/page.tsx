@@ -18,10 +18,10 @@ export default async function FindWorkspacePage() {
   return (
     <section className="flex justify-center px-4 py-16 md:py-24">
       <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight">Sign in to your workspace</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Enter your team&apos;s Handly address to continue.
+        <div className="mb-8">
+          <h1 className="font-heading text-4xl text-foreground">Sign in to your workspace</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+            Each workspace signs in at its own address. Enter yours and we&apos;ll take you there.
           </p>
         </div>
         <FindWorkspaceForm rootDomain={getRootDomain()} />

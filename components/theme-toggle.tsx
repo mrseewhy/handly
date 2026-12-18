@@ -67,7 +67,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           aria-label="Theme"
           className="absolute right-0 z-50 mt-2 w-36 overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-md"
         >
-          <p className="border-b border-border px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground">
             Theme
           </p>
           <div className="p-1">

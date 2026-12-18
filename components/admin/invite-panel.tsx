@@ -125,7 +125,7 @@ export function InvitePanel({ invitations }: { invitations: InvitationView[] }) 
 
         {invitations.length > 0 && (
           <div>
-            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">
               Open invitations
             </h3>
             <ul className="divide-y divide-border rounded-md border border-border">

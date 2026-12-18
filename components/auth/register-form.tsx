@@ -29,8 +29,11 @@ type Availability =
 export function RegisterForm({
   rootDomain,
   turnstileSiteKey,
+  defaultOrganizationName = "",
 }: {
   rootDomain: string;
+  /** Carried over from the home page's address builder (`/register?name=`). */
+  defaultOrganizationName?: string;
   /** Null when production has no Turnstile keys: sign-up is then unavailable. */
   turnstileSiteKey: string | null;
 }) {
@@ -47,8 +50,12 @@ export function RegisterForm({
     },
     initialState,
   );
-  const [organizationName, setOrganizationName] = useState(state.values.organizationName ?? "");
-  const [subdomain, setSubdomain] = useState(state.values.subdomain ?? "");
+  const [organizationName, setOrganizationName] = useState(
+    state.values.organizationName ?? defaultOrganizationName,
+  );
+  const [subdomain, setSubdomain] = useState(
+    state.values.subdomain ?? suggestSubdomain(defaultOrganizationName),
+  );
   // Suggest a subdomain from the name until the person types their own.
   const [subdomainEdited, setSubdomainEdited] = useState(Boolean(state.values.subdomain));
   const [availability, setAvailability] = useState<Availability>({ state: "idle" });
@@ -72,6 +79,15 @@ export function RegisterForm({
       );
     });
   }
+
+  // A name carried over from the home page: check its address straight away.
+  const checkedDefault = useRef(false);
+  useEffect(() => {
+    if (checkedDefault.current || !defaultOrganizationName || state.values.subdomain) return;
+    checkedDefault.current = true;
+    check(suggestSubdomain(defaultOrganizationName));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const subdomainError =
     state.fieldErrors.subdomain ??

@@ -1,182 +1,150 @@
 import type { Metadata } from "next";
-import {
-  ArrowRight,
-  BarChart3,
-  Check,
-  Inbox,
-  MessagesSquare,
-  ShieldCheck,
-  Sparkles,
-  Workflow,
-} from "lucide-react";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Check, X } from "lucide-react";
+import { AddressBuilder } from "@/components/marketing/address-builder";
+import { TicketSpecimen } from "@/components/marketing/ticket-specimen";
 import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Avatar } from "@/components/ui/avatar";
-import { marketingTestimonials } from "@/lib/marketing-content";
+import { aiDoes, aiNever, ticketJourney, workspaceSpec } from "@/lib/marketing-content";
+import { getRootDomain } from "@/lib/tenant-host";
 
 export const metadata: Metadata = {
-  title: "Handly — Customer support that stays calm",
+  title: "Handly: a help desk with your name on the door",
 };
 
-const highlights = [
-  {
-    icon: Inbox,
-    title: "One calm inbox",
-    description: "Email, chat, and forms in a single queue with priorities and SLA timers.",
-  },
-  {
-    icon: Workflow,
-    title: "Workflows that route",
-    description: "Tickets land with the right agent based on topic, workload, and schedule.",
-  },
-  {
-    icon: MessagesSquare,
-    title: "Replies that land",
-    description: "Canned responses, internal notes, and collision detection built in.",
-  },
-  {
-    icon: BarChart3,
-    title: "Numbers you trust",
-    description: "First response, resolution time, and satisfaction — no spreadsheet needed.",
-  },
-];
-
-export default function HomePage() {
-  const t = marketingTestimonials[0];
+export default async function HomePage() {
+  // ROOT_DOMAIN is read at request time, not baked in at build.
+  await connection();
 
   return (
     <>
-      {/* Hero */}
-      <section className="border-b border-border">
-        <div className="mx-auto max-w-6xl px-4 py-20 text-center md:px-6 lg:px-8 lg:py-28">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden />
-            New: saved views and automation rules
-          </p>
-          <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight md:text-5xl">
-            Customer support that stays calm under pressure
+      {/* Hero: the address you get, and a ticket as your team sees it */}
+      <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 md:px-8 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pb-28 lg:pt-20">
+        <div>
+          <h1 className="font-display text-[2.75rem] text-foreground sm:text-6xl lg:text-[4.25rem]">
+            A help desk with your name on the door
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground md:text-lg">
-            Handly brings every customer conversation into one quiet, scannable queue — so
-            your team answers the right ticket first, every time.
+          <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
+            Handly gives your company its own support desk at its own address. Customers open
+            tickets there, and your team answers them with AI that suggests but never sends.
           </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <ButtonLink href="/register" size="lg">
-              Start free trial
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </ButtonLink>
-            <ButtonLink href="/features" variant="secondary" size="lg">
-              See features
-            </ButtonLink>
+          <div className="mt-9">
+            <AddressBuilder rootDomain={getRootDomain()} />
           </div>
-          <p className="mt-4 text-[13px] text-muted-foreground">
-            14-day trial · No credit card · Set up in minutes
-          </p>
         </div>
+        <TicketSpecimen />
       </section>
 
-      {/* Highlights */}
-      <section className="mx-auto max-w-6xl px-4 py-16 md:px-6 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {highlights.map((h) => (
-            <Card key={h.title} className="p-5 transition hover:border-border-strong hover:shadow-md">
-              <span className="flex h-9 w-9 items-center justify-center rounded-md bg-primary-subtle text-primary">
-                <h.icon className="h-4 w-4" aria-hidden />
-              </span>
-              <h3 className="mt-4 text-lg font-semibold">{h.title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{h.description}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* Split feature */}
-      <section className="border-y border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:px-6 lg:px-8">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
-              The queue tells the truth
-            </h2>
-            <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-              Urgent tickets rise, stale ones surface, and nothing waits silently. Every row
-              shows status, priority, and SLA time at a glance — readable in under a second.
-            </p>
-            <ul className="mt-6 space-y-3">
-              {[
-                "SLA timers with at-risk and breached states",
-                "Priority colors that never rely on color alone",
-                "Saved views for your team's morning triage",
-              ].map((item) => (
-                <li key={item} className="flex items-start gap-2 text-sm">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <ButtonLink href="/register" className="mt-8">
-              Try Handly free
-            </ButtonLink>
-          </div>
-          {/* Static product mock */}
-          <div className="rounded-xl border border-border bg-surface-elevated p-4 shadow-md">
-            <div className="flex items-center gap-2 border-b border-border pb-3">
-              <span className="h-2.5 w-2.5 rounded-full bg-border-strong" aria-hidden />
-              <span className="h-2.5 w-2.5 rounded-full bg-border-strong" aria-hidden />
-              <span className="h-2.5 w-2.5 rounded-full bg-border-strong" aria-hidden />
-              <span className="ml-2 font-mono text-[11px] text-muted-foreground">handly.app/tickets</span>
-            </div>
-            <div className="mt-3 space-y-2">
-              {[
-                { id: "HND-1044", subject: "Cannot sign in after password reset", sla: "2h left", urgent: true },
-                { id: "HND-1042", subject: "Double charge on September invoice", sla: "19h left", urgent: false },
-                { id: "HND-1039", subject: "API returns 500 on bulk export", sla: "2h left", urgent: true },
-                { id: "HND-1031", subject: "Change workspace email address", sla: "1d left", urgent: false },
-              ].map((row) => (
-                <div
-                  key={row.id}
-                  className="flex items-center gap-3 rounded-md border border-border bg-surface px-3 py-2.5"
-                >
-                  <span className="font-mono text-[11px] text-muted-foreground">{row.id}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{row.subject}</span>
+      {/* One ticket's life: a real sequence, so it is numbered */}
+      <section className="border-t border-border bg-surface">
+        <div className="mx-auto max-w-6xl px-5 py-20 md:px-8">
+          <h2 className="font-heading max-w-xl text-3xl text-foreground md:text-4xl">
+            One ticket, start to finish
+          </h2>
+          <ol className="mt-12 grid gap-10 md:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+            {ticketJourney.map((step, i) => (
+              <li key={step.title} className="border-t-2 border-foreground pt-5">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-ticket text-4xl font-bold leading-none text-foreground">
+                    {i + 1}
+                  </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
-                      row.urgent ? "bg-warning-subtle text-warning" : "bg-success-subtle text-success"
-                    }`}
+                    className={
+                      step.who === "AI"
+                        ? "rounded-sm bg-accent px-1.5 text-[13px] font-medium text-accent-foreground"
+                        : "text-[13px] font-medium text-muted-foreground"
+                    }
                   >
-                    {row.sla}
+                    {step.who}
                   </span>
                 </div>
-              ))}
+                <h3 className="mt-4 text-lg font-semibold text-foreground">{step.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{step.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* AI: what it does and what it never does */}
+      <section className="border-t border-border">
+        <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 md:px-8 lg:grid-cols-[0.9fr_1.1fr]">
+          <div>
+            <h2 className="font-heading text-3xl text-foreground md:text-4xl">
+              AI that suggests, and never sends
+            </h2>
+            <p className="mt-5 max-w-md text-[17px] leading-relaxed text-muted-foreground">
+              Triage and reply drafts are optional. When they&apos;re on, everything they produce
+              waits for an agent to apply, edit or dismiss, and they only ever learn from your own
+              workspace.
+            </p>
+            <Link
+              href="/features#ai"
+              className="mt-6 inline-block text-[15px] font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary"
+            >
+              How the AI is kept in check
+            </Link>
+          </div>
+          <div className="grid gap-px overflow-hidden rounded-lg bg-border ring-1 ring-border sm:grid-cols-2">
+            <div className="bg-surface p-6">
+              <p className="text-sm font-semibold text-foreground">It does</p>
+              <ul className="mt-4 space-y-3.5">
+                {aiDoes.map((item) => (
+                  <li key={item} className="flex gap-3 text-[15px] leading-snug text-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="bg-surface p-6">
+              <p className="text-sm font-semibold text-foreground">It never</p>
+              <ul className="mt-4 space-y-3.5">
+                {aiNever.map((item) => (
+                  <li key={item} className="flex gap-3 text-[15px] leading-snug text-foreground">
+                    <X className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden />
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Testimonial */}
-      <section className="mx-auto max-w-3xl px-4 py-16 text-center md:px-6 lg:px-8">
-        <blockquote>
-          <p className="text-xl font-medium leading-relaxed tracking-tight md:text-2xl">
-            “{t.quote}”
-          </p>
-        </blockquote>
-        <figure className="mt-6 flex items-center justify-center gap-3">
-          <Avatar initials={t.initials} size="md" customer />
-          <figcaption className="text-left text-sm">
-            <span className="block font-medium">{t.name}</span>
-            <span className="block text-muted-foreground">{t.role}</span>
-          </figcaption>
-        </figure>
+      {/* The workspace, as a spec sheet */}
+      <section className="border-t border-border bg-surface">
+        <div className="mx-auto max-w-6xl px-5 py-20 md:px-8">
+          <h2 className="font-heading max-w-xl text-3xl text-foreground md:text-4xl">
+            What comes with every workspace
+          </h2>
+          <dl className="mt-10 divide-y divide-border border-y border-border">
+            {workspaceSpec.map((row) => (
+              <div key={row.term} className="grid gap-2 py-5 md:grid-cols-[12rem_1fr] md:gap-8">
+                <dt className="font-ticket text-xl font-bold text-foreground">{row.term}</dt>
+                <dd className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+                  {row.detail}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
 
-      {/* Security strip */}
-      <section className="border-t border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-10 gap-y-3 px-4 py-6 text-[13px] text-muted-foreground md:px-6 lg:px-8">
-          <span className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-success" aria-hidden /> SSO & two-factor auth
-          </span>
-          <span>99.9% uptime SLA</span>
-          <span>GDPR compliant</span>
-          <span>EU & US data residency</span>
+      {/* Close */}
+      <section className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col items-start gap-8 px-5 py-20 md:flex-row md:items-end md:justify-between md:px-8">
+          <h2 className="font-display max-w-2xl text-4xl text-foreground md:text-5xl">
+            Open your desk today
+          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <ButtonLink href="/register" size="lg" className="h-12 px-6">
+              Create workspace
+            </ButtonLink>
+            <ButtonLink href="/sign-in" variant="secondary" size="lg" className="h-12 px-6">
+              Sign in to yours
+            </ButtonLink>
+          </div>
         </div>
       </section>
     </>

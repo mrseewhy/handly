@@ -114,7 +114,7 @@ export function NotificationsButton({
           role="menu"
           className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-md"
         >
-          <p className="border-b border-border px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground">
             Notifications
           </p>
           <div className="max-h-96 overflow-y-auto">

@@ -39,7 +39,7 @@ export default async function InvitationPage({
           {invitation.status === "open" ? (
             <>
               <div className="space-y-1 text-center">
-                <h1 className="text-2xl font-semibold tracking-tight">
+                <h1 className="app-title text-3xl">
                   Join {invitation.workspace} on Handly
                 </h1>
                 <p className="text-sm text-muted-foreground">

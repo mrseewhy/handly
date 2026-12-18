@@ -134,12 +134,12 @@ export function DashboardShell({
 
           <div className="ml-auto flex items-center gap-2">
             {role === "customer" ? (
-              <ButtonLink href="/dashboard/tickets/new" size="sm" className="hidden sm:inline-flex">
+              <ButtonLink href="/dashboard/tickets/new" size="sm" className="max-sm:hidden">
                 <Plus className="h-4 w-4" aria-hidden />
                 Create ticket
               </ButtonLink>
             ) : (
-              <ButtonLink href="/admin/tickets" size="sm" className="hidden sm:inline-flex">
+              <ButtonLink href="/admin/tickets" size="sm" className="max-sm:hidden">
                 All tickets
               </ButtonLink>
             )}

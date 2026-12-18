@@ -8,15 +8,13 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <>
-      <section className="border-b border-border">
-        <div className="mx-auto max-w-6xl px-4 py-16 text-center md:px-6 lg:px-8">
-          <h1 className="mx-auto max-w-2xl text-4xl font-bold tracking-tight">
-            Talk to a human
-          </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
-            Questions about plans, migrations, or anything else — we answer every message.
-          </p>
-        </div>
+      <section className="mx-auto max-w-6xl px-5 pb-12 pt-14 md:px-8 lg:pt-20">
+        <h1 className="font-display max-w-3xl text-5xl text-foreground md:text-6xl">
+          Write to us
+        </h1>
+        <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
+          Questions about Handly, your workspace or pricing. Every message is read by a person.
+        </p>
       </section>
 
       <ContactForm />

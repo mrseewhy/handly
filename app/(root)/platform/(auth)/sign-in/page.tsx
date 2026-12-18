@@ -35,7 +35,7 @@ export default async function PlatformSignInPage({
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1 text-center">
             <ShieldCheck className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden />
-            <h1 className="text-2xl font-semibold tracking-tight">Handly platform</h1>
+            <h1 className="app-title text-3xl">Handly platform</h1>
             <p className="text-sm text-muted-foreground">For Handly staff. Workspace members sign in on their workspace.</p>
           </div>
           <PlatformSignInForm next={destination} />

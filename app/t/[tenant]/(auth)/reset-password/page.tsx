@@ -34,7 +34,7 @@ export default async function ResetPasswordPage({
       <main className="flex flex-1 items-start justify-center px-4 py-12">
         <div className="w-full max-w-md space-y-6">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
+            <h1 className="app-title text-3xl">Choose a new password</h1>
             <p className="text-sm text-muted-foreground">
               Pick something at least 12 characters long.
             </p>
