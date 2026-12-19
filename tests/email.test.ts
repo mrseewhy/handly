@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { emailDriver } from "../lib/email/send.ts";
+import { emailDriver, sendEmail } from "../lib/email/send.ts";
 import { escapeHtml, invitationEmail, passwordResetEmail, verificationEmail } from "../lib/email/templates.ts";
 
 const link = "https://acme.handly.com/invite/abc?x=1&y=2";
@@ -58,5 +58,33 @@ describe("emailDriver", () => {
     assert.equal(emailDriver({ NODE_ENV: "production", EMAIL_DRIVER: "resend" }), "resend");
     assert.equal(emailDriver({ NODE_ENV: "development", EMAIL_DRIVER: " LOG " }), "log");
     assert.equal(emailDriver({ NODE_ENV: "production", EMAIL_DRIVER: "carrier-pigeon" }), "log");
+  });
+});
+
+describe("the log sender", () => {
+  it("logs one line without the body and reports the email as not sent", async () => {
+    const lines: string[] = [];
+    const original = { info: console.info, warn: console.warn, error: console.error };
+    const capture = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+    const previous = process.env.EMAIL_DRIVER;
+    process.env.EMAIL_DRIVER = "log";
+    console.info = console.warn = console.error = capture;
+    try {
+      const result = await sendEmail({
+        to: "someone@example.com",
+        tag: "password-reset",
+        subject: "Reset your password",
+        text: "Open https://acme.example.com/api/auth/reset-password/SECRET-TOKEN",
+        html: "<a href=\"https://acme.example.com/api/auth/reset-password/SECRET-TOKEN\">Reset</a>",
+      });
+      assert.equal(result.ok, false);
+    } finally {
+      Object.assign(console, original);
+      if (previous === undefined) delete process.env.EMAIL_DRIVER;
+      else process.env.EMAIL_DRIVER = previous;
+    }
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /password-reset to someone@example.com/);
+    assert.doesNotMatch(lines[0], /SECRET-TOKEN/);
   });
 });

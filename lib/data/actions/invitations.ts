@@ -20,7 +20,7 @@ import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { PASSWORD_MIN_LENGTH } from "@/lib/registration";
 import { isStaff, normaliseRole, roleLabel } from "@/lib/roles";
 import { workspaceOrigin } from "@/lib/domains/address";
-import { emailDriver, sendEmail } from "@/lib/email/send";
+import { sendEmail } from "@/lib/email/send";
 import { invitationEmail } from "@/lib/email/templates";
 import type { ActionResult } from "@/lib/data/actions/tickets";
 
@@ -103,8 +103,8 @@ export async function createInvitation(input: {
     tag: "invitation",
     ...invitationEmail({ workspace: tenant.name, inviterName: actor.name, role: check.role, link }),
   });
-  // With the "log" sender nothing reaches an inbox: the inviter passes the link on.
-  const emailed = sent.ok && emailDriver() !== "log";
+  // Not sent (no provider, or the provider failed): the inviter passes the link on.
+  const emailed = sent.ok;
 
   await revalidateTenantPath("/admin/admins");
   await revalidateTenantPath("/admin/activity");
