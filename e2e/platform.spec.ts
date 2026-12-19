@@ -1,25 +1,33 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { gotoReady, platformSignIn, registerOrganization, reloadReady, ROOT_URL, stamp, submitSignUpForm, TENANT_URL, USERS, workspaceUrl } from "./helpers";
 
 /**
- * The super-admin console (step 7 of docs/multi-tenancy.md): root domain,
- * platform staff only. The seed creates platform@handly.app.
+ * The platform console at /admin/platform (docs/multi-tenancy.md §10): root
+ * domain, platform staff only. The seed creates an admin (platform@handly.app)
+ * and a manager (manager@handly.app).
  */
+
+const CONSOLE = `${ROOT_URL}/admin/platform`;
 
 const INVALID = "That email and password combination is not valid.";
 
 test.describe("platform access", () => {
   test("anonymous visitors are sent to the platform sign-in", async ({ page }) => {
-    for (const path of ["/platform", "/platform/messages", "/platform/audit"]) {
+    for (const path of ["/admin/platform", "/admin/platform/messages", "/admin/platform/staff", "/admin/platform/activity", "/admin/platform/my-activity", "/admin"]) {
       await page.goto(`${ROOT_URL}${path}`);
-      await expect(page, path).toHaveURL(/\/platform\/sign-in\?next=/);
+      await expect(page, path).toHaveURL(/\/admin\/platform\/sign-in\?next=/);
     }
+  });
+
+  test("the old /platform address redirects to /admin/platform", async ({ page }) => {
+    await page.goto(`${ROOT_URL}/platform/audit`);
+    await expect(page).toHaveURL(/\/admin\/platform\/sign-in\?next=%2Fadmin%2Fplatform%2Faudit/);
   });
 
   test("workspace accounts cannot sign in to the console", async ({ page }) => {
     await platformSignIn(page, USERS.admin.email, USERS.admin.password);
     await expect(page.getByText(INVALID)).toBeVisible({ timeout: 30_000 });
-    await expect(page).toHaveURL(/\/platform\/sign-in/);
+    await expect(page).toHaveURL(/\/admin\/platform\/sign-in/);
   });
 
   test("platform staff cannot sign in to a workspace", async ({ page }) => {
@@ -32,7 +40,9 @@ test.describe("platform access", () => {
 
   test("platform staff see every organisation, with counts but no tickets", async ({ page }) => {
     await platformSignIn(page);
-    await page.waitForURL(`${ROOT_URL}/platform`, { timeout: 30_000 });
+    await page.waitForURL(CONSOLE, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+    await gotoReady(page, `${CONSOLE}/organizations`);
 
     for (const name of ["Acme", "Globex", "Initech"]) {
       await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
@@ -58,8 +68,9 @@ test.describe("organisation lifecycle", () => {
     const origin = workspaceUrl(slug);
 
     await platformSignIn(page);
-    await page.waitForURL(`${ROOT_URL}/platform`, { timeout: 30_000 });
-    await page.getByRole("link", { name: `E2E Org ${slug}` }).click();
+    await page.waitForURL(CONSOLE, { timeout: 30_000 });
+    await gotoReady(page, `${CONSOLE}/organizations`);
+    await page.getByRole("link", { name: `E2E Org ${slug}` }).first().click();
     await expect(page.getByRole("heading", { name: `E2E Org ${slug}` })).toBeVisible();
 
     // Suspend: the workspace shows the suspended page, sessions end.
@@ -86,7 +97,7 @@ test.describe("organisation lifecycle", () => {
     await expect(remove).toBeDisabled();
     await page.getByLabel(/to confirm/).fill(slug);
     await remove.click();
-    await page.waitForURL(`${ROOT_URL}/platform`, { timeout: 30_000 });
+    await page.waitForURL(`${CONSOLE}/organizations`, { timeout: 30_000 });
     await expect(page.getByRole("link", { name: `E2E Org ${slug}` })).toHaveCount(0);
 
     // Gone from its subdomain…
@@ -103,8 +114,8 @@ test.describe("organisation lifecycle", () => {
     await submitSignUpForm(page.getByRole("button", { name: "Create workspace" }));
     await expect(page.getByText("That subdomain is taken.").first()).toBeVisible({ timeout: 30_000 });
 
-    // …and every step is in the audit log.
-    await gotoReady(page, `${ROOT_URL}/platform/audit`);
+    // …and every step is in platform activity.
+    await gotoReady(page, `${CONSOLE}/activity`);
     for (const verb of ["created", "suspended", "restored", "deleted"]) {
       await expect(page.locator("li", { hasText: slug }).filter({ hasText: verb }).first()).toBeVisible();
     }
@@ -123,11 +134,97 @@ test.describe("contact messages", () => {
     await expect(page.getByText(/thank|received|sent/i).first()).toBeVisible({ timeout: 20_000 });
 
     await platformSignIn(page);
-    await page.waitForURL(`${ROOT_URL}/platform`, { timeout: 30_000 });
-    await gotoReady(page, `${ROOT_URL}/platform/messages`);
+    await page.waitForURL(CONSOLE, { timeout: 30_000 });
+    await gotoReady(page, `${CONSOLE}/messages`);
     const message = page.locator("li", { hasText: unique });
     await expect(message).toBeVisible();
     await message.getByRole("button", { name: "Mark handled" }).click();
     await expect(message.getByRole("button", { name: "Reopen" })).toBeVisible({ timeout: 20_000 });
+  });
+});
+
+/** The newest email of `tag` sent to `to`, from the e2e server's local outbox. */
+async function waitForEmail(request: APIRequestContext, to: string, tag: string): Promise<string> {
+  let link = "";
+  await expect
+    .poll(
+      async () => {
+        const emails = (await (await request.get(`${ROOT_URL}/api/dev/emails?to=${encodeURIComponent(to)}`)).json()) as {
+          tag: string;
+          text: string;
+        }[];
+        const match = emails.find((e) => e.tag === tag)?.text.match(/: (https?:\/\/\S+)/);
+        link = match?.[1] ?? "";
+        return Boolean(link);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  return link;
+}
+
+test.describe("platform staff", () => {
+  test("managers run the console but can't see or open staff management", async ({ page }) => {
+    await platformSignIn(page, "manager@handly.app");
+    await page.waitForURL(CONSOLE, { timeout: 30_000 });
+    const nav = page.getByRole("navigation", { name: "Platform" }).first();
+    await expect(nav.getByRole("link", { name: "Organisations" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Staff" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Platform activity" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "My activity" })).toBeVisible();
+    await expect(page.locator("aside").first()).toContainText("Manager");
+
+    for (const path of ["/staff", "/activity", "/audit"]) {
+      await page.goto(`${CONSOLE}${path}`);
+      await expect(page, path).toHaveURL(CONSOLE);
+    }
+    await gotoReady(page, `${CONSOLE}/my-activity`);
+    await expect(page.getByRole("heading", { name: "My activity", level: 1 })).toBeVisible();
+  });
+
+  test("an admin invites a manager, who chooses a password and signs in", async ({ page, browser, request }) => {
+    test.setTimeout(180_000);
+    const email = `staff-${stamp()}@example.com`;
+
+    await platformSignIn(page);
+    await page.waitForURL(CONSOLE, { timeout: 30_000 });
+    await gotoReady(page, `${CONSOLE}/staff`);
+    await page.getByLabel("Name", { exact: true }).fill("Sam Staff");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Role", { exact: true }).selectOption({ label: "Manager" });
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await expect(page.getByText("Invitation sent")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("tr", { hasText: email })).toContainText("Invitation pending");
+
+    // The invitee opens the emailed link in their own browser.
+    const link = await waitForEmail(request, email, "platform-staff-invitation");
+    const invitee = await (await browser.newContext()).newPage();
+    await gotoReady(invitee, link);
+    await expect(invitee.getByRole("heading", { name: "Welcome to the console" })).toBeVisible();
+    await invitee.getByLabel("New password").fill("sam-staff-password-1");
+    await invitee.getByLabel("Repeat the password").fill("sam-staff-password-1");
+    await invitee.getByRole("button", { name: "Save password" }).click();
+    await expect(invitee.getByText("Password saved")).toBeVisible({ timeout: 30_000 });
+
+    await platformSignIn(invitee, email, "sam-staff-password-1");
+    await invitee.waitForURL(CONSOLE, { timeout: 30_000 });
+    await expect(invitee.locator("aside").first()).toContainText("Manager");
+
+    // Suspending them signs them out of the console at once.
+    await reloadReady(page);
+    const row = page.locator("tr", { hasText: email });
+    await expect(row).not.toContainText("Invitation pending");
+    await row.getByRole("button", { name: "Suspend" }).click();
+    await page.getByRole("button", { name: "Suspend account" }).click();
+    await expect(page.locator("tr", { hasText: email })).toContainText("Suspended", { timeout: 30_000 });
+    await invitee.goto(CONSOLE);
+    await expect(invitee).toHaveURL(/\/admin\/platform\/sign-in/);
+
+    await gotoReady(page, `${CONSOLE}/activity`);
+    await expect(page.locator("li", { hasText: "Sam Staff" }).filter({ hasText: "invited" }).first()).toBeVisible();
+
+    // The admin's own activity reads "You invited …".
+    await gotoReady(page, `${CONSOLE}/my-activity`);
+    await expect(page.locator("li", { hasText: "Sam Staff" }).filter({ hasText: "You invited" }).first()).toBeVisible();
   });
 });

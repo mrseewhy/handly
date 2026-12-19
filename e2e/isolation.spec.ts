@@ -33,6 +33,7 @@ test.describe("workspace isolation", () => {
       "/admin/users",
       "/admin/admins",
       "/admin/activity",
+      "/admin/my-activity",
       "/admin/notifications",
     ]) {
       await page.goto(path);

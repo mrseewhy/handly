@@ -18,6 +18,7 @@ const DEMO_PASSWORD = "handly-demo-2026";
 const ADMIN_ID = "usr_admin_maya";
 const AGENT_ID = "usr_agent_sam";
 const PLATFORM_ADMIN_ID = "usr_platform_pat";
+const PLATFORM_MANAGER_ID = "usr_platform_morgan";
 const CUSTOMER_ID = "usr_customer_alex";
 const OTHER_CUSTOMER_ID = "usr_customer_dana";
 
@@ -321,7 +322,6 @@ const activity = [
   { kind: "status_change", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "moved to In progress", target: "HND-1042 · Double charge on September invoice", href: "/admin/tickets/HND-1042", at: hoursAgo(5) },
   { kind: "ticket_created", actor: "Dana Whitfield", actorId: OTHER_CUSTOMER_ID, action: "created ticket", target: "HND-1039 · API returns 500 on bulk export", href: "/admin/tickets/HND-1039", at: hoursAgo(26) },
   { kind: "status_change", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "resolved", target: "HND-1031 · Change workspace email address", href: "/admin/tickets/HND-1031", at: hoursAgo(60) },
-  { kind: "auth", actor: "Maya Lindqvist", actorId: ADMIN_ID, action: "signed in", target: "web app", href: null, at: hoursAgo(12) },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -615,17 +615,23 @@ async function main() {
       activity,
       notifications: acmeNotifications,
     });
-    // Platform staff for the super-admin console (no workspace).
-    await client.query(
-      `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
-       VALUES ($1, NULL, $2, $3, true, 'platform_admin', $4, $4)`,
-      [PLATFORM_ADMIN_ID, "Pat Platform", "platform@handly.app", hoursAgo(2000)],
-    );
-    await client.query(
-      `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
-       VALUES ($1,$2,'credential',$2,$3,$4,$4)`,
-      [randomUUID(), PLATFORM_ADMIN_ID, passwordHash, hoursAgo(2000)],
-    );
+    // Platform staff for the console at /admin/platform (no workspace): an
+    // admin, who also manages staff, and a manager.
+    for (const staff of [
+      { id: PLATFORM_ADMIN_ID, name: "Pat Platform", email: "platform@handly.app", role: "platform_admin" },
+      { id: PLATFORM_MANAGER_ID, name: "Morgan Manager", email: "manager@handly.app", role: "platform_manager" },
+    ]) {
+      await client.query(
+        `INSERT INTO auth."user" (id, organization_id, name, email, email_verified, role, created_at, updated_at)
+         VALUES ($1, NULL, $2, $3, true, $4, $5, $5)`,
+        [staff.id, staff.name, staff.email, staff.role, hoursAgo(2000)],
+      );
+      await client.query(
+        `INSERT INTO auth.account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+         VALUES ($1,$2,'credential',$2,$3,$4,$4)`,
+        [randomUUID(), staff.id, passwordHash, hoursAgo(2000)],
+      );
+    }
 
     await insertWorkspace(client, GLOBEX, passwordHash, {
       users: globexUsers,
@@ -653,8 +659,9 @@ async function main() {
     console.log("    owner    grace@globex.test");
     console.log("    agent    leo@globex.test");
     console.log("    customer alex@brightpath.io (a separate account), priya@example.com");
-    console.log("  http://localhost:3000/platform/sign-in (super-admin console)");
-    console.log("    platform platform@handly.app");
+    console.log("  http://localhost:3000/admin/platform (platform console)");
+    console.log("    admin    platform@handly.app");
+    console.log("    manager  manager@handly.app");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { activityLog, notifications, user } from "@/lib/db/schema";
 import { requireActor, requirePeopleManager, requireStaff } from "@/lib/data/dal/session";
-import { normaliseRole, STAFF_ROLES } from "@/lib/roles";
+import { canManagePeople, normaliseRole, STAFF_ROLES } from "@/lib/roles";
 import { makePage, parsePage, type Page } from "@/lib/pagination";
 import type { Person } from "@/lib/view-types";
 
@@ -45,27 +45,93 @@ function toActivity(row: typeof activityLog.$inferSelect): ActivityView {
   };
 }
 
-/** Full audit trail, paginated — admin only. */
-export async function listActivity(pageParam?: string | string[]): Promise<Page<ActivityView>> {
-  const { organizationId } = await requireStaff();
+/**
+ * Workspace activity: everything everyone in the workspace did, newest first.
+ * Owners and admins only; `personId` narrows it to one person.
+ */
+export async function listActivity(
+  pageParam?: string | string[],
+  personId?: string,
+): Promise<Page<ActivityView>> {
+  const { organizationId } = await requirePeopleManager();
   const params = parsePage(pageParam, 50);
-  const inWorkspace = eq(activityLog.organizationId, organizationId);
+  const where = personId
+    ? and(eq(activityLog.organizationId, organizationId), eq(activityLog.actorId, personId))
+    : eq(activityLog.organizationId, organizationId);
 
   const [rows, [countRow]] = await Promise.all([
     db
       .select()
       .from(activityLog)
-      .where(inWorkspace)
+      .where(where)
       .orderBy(desc(activityLog.createdAt))
       .limit(params.pageSize)
       .offset(params.offset),
-    db.select({ n: sql<number>`count(*)::int` }).from(activityLog).where(inWorkspace),
+    db.select({ n: sql<number>`count(*)::int` }).from(activityLog).where(where),
   ]);
 
   return makePage(rows.map(toActivity), countRow?.n ?? 0, params);
 }
 
-/** Activity entries authored by the signed-in user. */
+/** People who appear in the workspace's activity, for its person filter. Owners and admins only. */
+export async function listActivityPeople(): Promise<Array<{ id: string; name: string }>> {
+  const { organizationId } = await requirePeopleManager();
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(
+      and(
+        eq(user.organizationId, organizationId),
+        sql`exists (select 1 from activity_log a
+          where a.organization_id = ${organizationId} and a.actor_id = "user"."id")`,
+      ),
+    )
+    .orderBy(asc(user.name));
+}
+
+/** My activity: what the signed-in person did, paged. Nobody else's. */
+export async function listMyActivityPage(pageParam?: string | string[]): Promise<Page<ActivityView>> {
+  const actor = await requireActor();
+  const params = parsePage(pageParam, 50);
+  const where = and(eq(activityLog.organizationId, actor.organizationId), eq(activityLog.actorId, actor.id));
+
+  const [rows, [countRow]] = await Promise.all([
+    db
+      .select()
+      .from(activityLog)
+      .where(where)
+      .orderBy(desc(activityLog.createdAt))
+      .limit(params.pageSize)
+      .offset(params.offset),
+    db.select({ n: sql<number>`count(*)::int` }).from(activityLog).where(where),
+  ]);
+
+  return makePage(rows.map(toActivity), countRow?.n ?? 0, params);
+}
+
+/**
+ * The staff dashboard's "Recent activity": the whole workspace's for owners
+ * and admins, the person's own for agents (who don't see workspace activity).
+ */
+export async function listDashboardActivity(
+  limit = 6,
+): Promise<{ scope: "workspace" | "mine"; items: ActivityView[] }> {
+  const actor = await requireStaff();
+  const scope = canManagePeople(actor.role) ? "workspace" : "mine";
+  const rows = await db
+    .select()
+    .from(activityLog)
+    .where(
+      scope === "workspace"
+        ? eq(activityLog.organizationId, actor.organizationId)
+        : and(eq(activityLog.organizationId, actor.organizationId), eq(activityLog.actorId, actor.id)),
+    )
+    .orderBy(desc(activityLog.createdAt))
+    .limit(limit);
+  return { scope, items: rows.map(toActivity) };
+}
+
+/** Activity entries authored by the signed-in user (the customer dashboard's summary). */
 export async function listMyActivity(limit = 50): Promise<ActivityView[]> {
   const actor = await requireActor();
   const rows = await db

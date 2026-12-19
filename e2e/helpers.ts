@@ -163,9 +163,9 @@ export async function registerOrganization(page: Page, ownerName = "Olu Owner"):
   return slug;
 }
 
-/** Signs in to the super-admin console on the root domain. */
+/** Signs in to the platform console (/admin/platform) on the root domain. Defaults to the seeded admin. */
 export async function platformSignIn(page: Page, email = "platform@handly.app", password = "handly-demo-2026") {
-  await gotoReady(page, `${ROOT_URL}/platform/sign-in`);
+  await gotoReady(page, `${ROOT_URL}/admin/platform/sign-in`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();

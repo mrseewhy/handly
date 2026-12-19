@@ -14,7 +14,7 @@ import {
   listAnsweredTickets,
   listUnansweredTickets,
 } from "@/lib/data/dal/tickets";
-import { listActivity } from "@/lib/data/dal/people";
+import { listDashboardActivity } from "@/lib/data/dal/people";
 import { formatLongDay, formatRelativeTime } from "@/lib/format";
 import { Breadcrumbs } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
@@ -44,13 +44,13 @@ const kindIcon = {
 export default async function AdminDashboardPage() {
   await requireStaffPage();
   const aiEnabled = isAiConfigured();
-  const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, sortedActivityLog, aiUsage] =
+  const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, recentActivity, aiUsage] =
     await Promise.all([
       getAdminStats(),
       getQueueCounts(),
       listUnansweredTickets(),
       listAnsweredTickets(),
-      listActivity("1"),
+      listDashboardActivity(6),
       aiEnabled ? getAiUsageToday() : null,
     ]);
 
@@ -86,7 +86,7 @@ export default async function AdminDashboardPage() {
       label: "Avg. first response",
       value: `${adminStats.avgFirstResponseHours.toFixed(1)}h`,
       hint: "Last 7 days",
-      href: "/admin/activity",
+      href: recentActivity.scope === "workspace" ? "/admin/activity" : "/admin/my-activity",
       tone: "text-foreground",
     },
   ];
@@ -253,17 +253,17 @@ export default async function AdminDashboardPage() {
         {/* Recent activity */}
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle>Recent activity</CardTitle>
+            <CardTitle>{recentActivity.scope === "workspace" ? "Recent activity" : "My recent activity"}</CardTitle>
             <Link
-              href="/admin/activity"
+              href={recentActivity.scope === "workspace" ? "/admin/activity" : "/admin/my-activity"}
               className="text-[13px] font-medium text-primary hover:underline underline-offset-4"
             >
-              Full log
+              {recentActivity.scope === "workspace" ? "Workspace activity" : "My activity"}
             </Link>
           </CardHeader>
           <CardContent>
             <ol className="space-y-3">
-              {sortedActivityLog.items.slice(0, 6).map((entry) => {
+              {recentActivity.items.slice(0, 6).map((entry) => {
                 const Icon = kindIcon[entry.kind];
                 return (
                   <li key={entry.id} className="flex gap-3">

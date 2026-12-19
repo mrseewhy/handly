@@ -18,9 +18,12 @@ test.describe("roles", () => {
     await expect(nav.getByRole("link", { name: "All tickets" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Team" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Users" })).toHaveCount(0);
+    // Agents see their own activity, never the whole workspace's.
+    await expect(nav.getByRole("link", { name: "Workspace activity" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "My activity" })).toBeVisible();
 
     // Typing the URLs sends them back to the staff dashboard.
-    for (const path of ["/admin/users", "/admin/admins"]) {
+    for (const path of ["/admin/users", "/admin/admins", "/admin/activity"]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(/\/admin$/);
     }
@@ -84,5 +87,27 @@ test.describe("roles", () => {
     await page.getByRole("button", { name: "Permanently delete account" }).click();
     await expect(page.getByText(/own this workspace/i)).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(/\/admin\/profile/);
+  });
+});
+
+test.describe("activity", () => {
+  test("the owner filters workspace activity by person; My activity shows only their own", async ({ page }) => {
+    await signIn(page, "admin");
+
+    await gotoReady(page, "/admin/activity");
+    await expect(page.getByRole("heading", { name: "Workspace activity", level: 1 })).toBeVisible();
+    await page.getByLabel("Show activity for").selectOption({ label: "Alex Rivera" });
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/activity\?person=/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace activity");
+    // Every entry left is Alex's.
+    const entries = page.locator("main section ol > li");
+    const count = await entries.count();
+    for (let i = 0; i < count; i++) await expect(entries.nth(i)).toContainText("Alex Rivera");
+
+    await gotoReady(page, "/admin/my-activity");
+    await expect(page.getByRole("heading", { name: "My activity", level: 1 })).toBeVisible();
+    // Only the owner's own entries: none of Alex's tickets.
+    await expect(page.locator("main")).not.toContainText("Alex Rivera");
   });
 });

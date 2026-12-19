@@ -5,7 +5,9 @@
  * |----------------------------------------------|:-----:|:-----:|:-----:|:--------:|
  * | Create and view own tickets, reply           |   ✓   |   ✓   |   ✓   |    ✓     |
  * | View all tickets, reply, internal notes, AI  |   ✓   |   ✓   |   ✓   |          |
+ * | See their own activity (My activity)         |   ✓   |   ✓   |   ✓   |    ✓     |
  * | Manage customers and the team                |   ✓   |   ✓   |       |          |
+ * | See everyone's activity (Workspace activity) |   ✓   |   ✓   |       |          |
  * | Transfer ownership, delete the workspace     |   ✓   |       |       |          |
  *
  * Pure module: used by the DAL, server actions and client components alike.
@@ -46,8 +48,36 @@ export function landingPathFor(role: Role): "/admin" | "/dashboard" {
 }
 
 /**
- * Platform staff (the super-admin console on the root domain). Not a workspace
- * role: these accounts have no workspace (organization_id is null) and can
- * sign in only on the root domain. docs/multi-tenancy.md §10.
+ * Platform staff (the console at /admin/platform on the root domain). Not
+ * workspace roles: these accounts have no workspace (organization_id is null)
+ * and can sign in only on the root domain. docs/multi-tenancy.md §10.
+ *
+ * | Capability                                         | Admin | Manager |
+ * |----------------------------------------------------|:-----:|:-------:|
+ * | See the overview, organisations, messages          |   ✓   |    ✓    |
+ * | See their own activity (My activity)               |   ✓   |    ✓    |
+ * | Suspend, restore and delete organisations          |   ✓   |    ✓    |
+ * | Handle contact messages                            |   ✓   |    ✓    |
+ * | Invite staff, change their role, suspend them      |   ✓   |         |
+ * | See everyone's activity (Platform activity)        |   ✓   |         |
+ *
+ * Organisations (the companies with workspaces) are the platform's customers;
+ * their own people have the workspace roles above.
  */
 export const PLATFORM_ADMIN_ROLE = "platform_admin";
+export const PLATFORM_MANAGER_ROLE = "platform_manager";
+export const PLATFORM_ROLES = [PLATFORM_ADMIN_ROLE, PLATFORM_MANAGER_ROLE] as const;
+export type PlatformRole = (typeof PLATFORM_ROLES)[number];
+
+export function isPlatformRole(value: string | null | undefined): value is PlatformRole {
+  return (PLATFORM_ROLES as readonly string[]).includes(value ?? "");
+}
+
+/** Admins only: invite platform staff, change their role, suspend them. */
+export function canManagePlatformStaff(role: PlatformRole): boolean {
+  return role === PLATFORM_ADMIN_ROLE;
+}
+
+export function platformRoleLabel(role: PlatformRole): string {
+  return role === PLATFORM_ADMIN_ROLE ? "Admin" : "Manager";
+}

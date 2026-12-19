@@ -1,14 +1,16 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { platformSignIn, type PlatformSignInState } from "@/lib/data/actions/platform";
+import { PLATFORM_FORGOT_PASSWORD } from "@/lib/platform-paths";
 
 const initialState: PlatformSignInState = { error: null, email: "" };
 
-/** Sign-in for platform staff (super-admin console). */
+/** Sign-in for platform staff (admins and managers). */
 export function PlatformSignInForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState(platformSignIn, initialState);
 
@@ -34,7 +36,15 @@ export function PlatformSignInForm({ next }: { next: string }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="platform-password">Password</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="platform-password">Password</Label>
+              <Link
+                href={PLATFORM_FORGOT_PASSWORD}
+                className="text-[13px] font-medium text-primary hover:underline underline-offset-4"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <Input
               id="platform-password"
               name="password"

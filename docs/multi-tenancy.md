@@ -74,7 +74,7 @@ app/
     (marketing)/               /, /features, /pricing, /about, /contact
     register/                  organisation sign-up
     sign-in/                   workspace finder: enter a subdomain, go to its sign-in
-    platform/                  super-admin console, with its own /platform/sign-in
+    admin/platform/            platform console, with its own /admin/platform/sign-in
   t/[tenant]/                  <tenant>.handly.com (via rewrite)
     layout.tsx                 resolves the tenant; 404 if missing, "suspended" page if suspended
     (auth)/                    /sign-in, /sign-up, /forgot-password, /reset-password, /invite/[token]
@@ -161,7 +161,7 @@ Better Auth's `admin` plugin is not called anywhere in the app, but it exposes e
 
 ## 6. Roles and permissions
 
-`auth.user.role` holds one of `owner | admin | agent | customer` for tenant users, or `platform_admin` for root users (where `organization_id` is NULL). Each user belongs to exactly one organisation, so a membership table is not needed.
+`auth.user.role` holds one of `owner | admin | agent | customer` for tenant users, or `platform_admin` / `platform_manager` for root users (where `organization_id` is NULL). Each user belongs to exactly one organisation, so a membership table is not needed.
 
 | Capability | Owner | Admin | Agent | Customer |
 |---|:-:|:-:|:-:|:-:|
@@ -271,11 +271,17 @@ Today every DAL function resolves the actor through `requireActor()` and the que
 
 ## 10. Super-admin console
 
-On the root domain at `handly.com/platform`, signed in through `handly.com/platform/sign-in` with a `platform_admin` account (`organization_id = NULL`).
+On the root domain at `handly.com/admin/platform`, signed in through `handly.com/admin/platform/sign-in` with a platform account (`organization_id = NULL`). The old `/platform` address redirects there.
 
-*As built:* the root domain has its own Better Auth instance, scoped by the same adapter wrapper to accounts with no workspace, with sign-up turned off. So workspace accounts cannot sign in to the console, and platform staff cannot sign in to any workspace. `getPlatformActor()` also requires the `platform_admin` role. The console's data layer (`lib/data/dal/platform.ts`) offers counts per organisation but no way to read tickets.
+*Roles (December 2026):* platform staff are **admins** or **managers** (`lib/roles.ts`). Both see the overview, organisations and contact messages, and both can suspend, restore and delete organisations. Only admins manage staff (invite them, change their role, suspend and restore them) and see everyone's activity. Nobody can change their own role or suspend themselves, and the console always keeps one active admin (`staffChangeRefusal` in `lib/platform-rules.ts`). Staff changes are recorded in the audit log alongside organisation changes.
 
-- Platform admins are created **only by a CLI script** (`npm run platform:create-admin`), never through a form.
+*Layout:* a dashboard with a sidebar, like the workspace areas: Overview (platform-wide counts, newest organisations, recent activity), Organisations, Messages, Staff (admins only), Platform activity (admins only) and My activity.
+
+*Activity:* everyone has **My activity**, the changes they made themselves, seen only by them. Admins also have **Platform activity** (formerly the audit log, `/admin/platform/audit` redirects to it): every organisation and staff change by everyone, filterable by person. The overview's recent activity is the platform's for admins and the manager's own for managers. An organisation's page keeps its own history for every staff member, since it explains the organisation's state. Sign-ins are not recorded. Workspaces follow the same rule: **My activity** for everyone, **Workspace activity** (filterable by person) for owners and admins only.
+
+*As built:* the root domain has its own Better Auth instance, scoped by the same adapter wrapper to accounts with no workspace, with sign-up turned off. So workspace accounts cannot sign in to the console, and platform staff cannot sign in to any workspace. `getPlatformActor()` also requires a platform role and reads it fresh from the database, so a role change or suspension applies at once. The console's data layer (`lib/data/dal/platform.ts`) offers counts per organisation but no way to read tickets.
+
+- The **first** admin is created by a CLI script (`npm run platform:create-admin`). After that, admins invite staff from the Staff page: the invitee gets an email with a link to choose a password, valid for 7 days. The link is a Better Auth password-reset token created through Better Auth's own adapter, so it is stored and checked like any reset; resetting creates the password login. Staff can also reset a forgotten password from the sign-in page.
 - **Organisations list:** name, subdomain, owner email, created date, status, ticket and user counts.
 - **Organisation detail:** the same, plus Suspend (with a reason), Restore and Delete.
 - **Suspend:** the tenant layout and `requireTenant()` show a "This workspace is suspended" page, and all of its sessions are revoked. Data is kept.

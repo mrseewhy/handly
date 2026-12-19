@@ -611,12 +611,17 @@ export const platformAuditActionEnum = pgEnum("platform_audit_action", [
   "org_suspended",
   "org_restored",
   "org_deleted",
+  "staff_invited",
+  "staff_role_changed",
+  "staff_suspended",
+  "staff_restored",
 ]);
 
 /**
- * What platform staff did to which workspace. No foreign key to the
- * organisation: the record must outlive a deleted workspace, so the slug is
- * kept alongside the id.
+ * What platform staff did to which workspace or staff account. No foreign key
+ * to the organisation: the record must outlive a deleted workspace, so the
+ * slug is kept alongside the id. Staff events have no organisation; the staff
+ * member they concern is in `detail` (name, email, role).
  */
 export const platformAuditLog = pgTable(
   "platform_audit_log",
@@ -624,8 +629,8 @@ export const platformAuditLog = pgTable(
     id: text("id").primaryKey(),
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
     action: platformAuditActionEnum("action").notNull(),
-    organizationId: text("organization_id").notNull(),
-    organizationSlug: text("organization_slug").notNull(),
+    organizationId: text("organization_id"),
+    organizationSlug: text("organization_slug"),
     detail: jsonb("detail"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

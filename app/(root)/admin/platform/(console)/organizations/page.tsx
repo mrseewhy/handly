@@ -5,6 +5,7 @@ import { EmptyState, PageHeader } from "@/components/ui/page-header";
 import { OrganizationStatusBadge } from "@/components/platform/status-badge";
 import { listOrganizations } from "@/lib/data/dal/platform";
 import { formatDate } from "@/lib/format";
+import { organizationPath } from "@/lib/platform-paths";
 import { getRootDomain, tenantOrigin } from "@/lib/tenant-host";
 
 /** Every organisation on the platform. */
@@ -44,7 +45,7 @@ export default async function PlatformOrganizationsPage() {
                   <tr key={org.id} className="border-t border-border hover:bg-surface-muted">
                     <td className="px-4 py-3">
                       <Link
-                        href={`/platform/organizations/${org.id}`}
+                        href={organizationPath(org.id)}
                         className="font-medium text-foreground hover:underline underline-offset-4"
                       >
                         {org.name}

@@ -39,9 +39,12 @@ Owners and admins can add a custom domain (e.g. `support.acme.com`) under
 Custom domain in the staff area; locally, try `desk.acmecorp.localhost`, which
 browsers resolve to this machine.
 
-The super-admin console is at `http://localhost:3000/platform` (the seed creates
-`platform@handly.app`). Create real platform staff with
-`npm run platform:create-admin -- --email you@example.com --name "Your Name"`.
+The platform console is at `http://localhost:3000/admin/platform`. Its staff
+are admins, who also manage staff, and managers, who run organisations and
+messages. The seed creates `platform@handly.app` (admin) and
+`manager@handly.app` (manager). Create the first real admin with
+`npm run platform:create-admin -- --email you@example.com --name "Your Name"`;
+after that, admins invite everyone else from the console's Staff page.
 `npm run db:seed` resets every account, platform staff included. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
 
 `GEMINI_API_KEY` is optional; without it the AI features are off.

@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 
 export const metadata: Metadata = {
-  title: "Activity",
+  title: "My activity",
 };
 
 export default async function UserActivityPage() {
@@ -17,8 +17,8 @@ export default async function UserActivityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activity"
-        description="A summary of your recent ticket activity, newest first."
+        title="My activity"
+        description="Your recent ticket activity, newest first. Only you see this page."
       />
       {entries.length === 0 ? (
         <Card>
