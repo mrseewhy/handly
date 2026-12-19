@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { organizations, platformAuditLog } from "@/lib/db/schema";
 import { createPasswordAccount, issueHandoffToken } from "@/lib/data/accounts";
 import { handoffUrl } from "@/lib/auth/handoff-token";
+import { getAuthFor } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { BOT_CHECK_FAILED, passesBotCheck } from "@/lib/turnstile/server";
 import { validateRegistration, type RegistrationField } from "@/lib/registration";
@@ -157,5 +158,27 @@ export async function registerOrganization(
     return fail("We could not create your workspace. Try again in a moment.");
   }
 
-  return { error: null, fieldErrors: {}, values, redirectTo: handoffUrl(tenantOrigin(input.slug, getRootDomain()), token) };
+  const origin = tenantOrigin(input.slug, getRootDomain());
+  await sendOwnerConfirmation(organizationId, input.slug, input.email, origin);
+
+  return { error: null, fieldErrors: {}, values, redirectTo: handoffUrl(origin, token) };
+}
+
+/**
+ * Emails the new owner a link to confirm their address, as customer sign-up
+ * does. Sent through the new workspace's own auth instance with its host, so
+ * the link opens on the workspace (Better Auth builds links from the request
+ * host and accepts only the workspace's own). Best effort: a failure never
+ * blocks sign-up, and the banner in the workspace can send a new link.
+ */
+async function sendOwnerConfirmation(organizationId: string, slug: string, email: string, origin: string) {
+  try {
+    const auth = await getAuthFor({ id: organizationId, slug });
+    await auth.api.sendVerificationEmail({
+      body: { email, callbackURL: "/admin?verified=1" },
+      headers: new Headers({ host: new URL(origin).host }),
+    });
+  } catch (error) {
+    console.error("[register] could not send the owner's confirmation email", error);
+  }
 }

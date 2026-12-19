@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { gotoReady, ROOT_URL, signIn, stamp, submitSignUpForm, TENANT_URL } from "./helpers";
+import { gotoReady, registerOrganization, ROOT_URL, signIn, stamp, submitSignUpForm, TENANT_URL, workspaceUrl } from "./helpers";
 
 /**
  * Emails and email confirmation. The e2e server uses the local "outbox"
@@ -95,6 +95,24 @@ test.describe("email confirmation", () => {
         return emails.filter((e) => e.tag === "verify-email").length;
       })
       .toBe(2);
+  });
+});
+
+test.describe("owner email confirmation", () => {
+  test("a new workspace's owner is emailed a confirmation link that opens on their workspace", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const slug = await registerOrganization(page, "Ola Owner");
+    // Staff wording: confirming isn't about opening tickets for them.
+    await expect(page.getByText(/so password resets and notices reach you/)).toBeVisible();
+
+    const email = await waitForEmail(request, `owner-${slug}@example.com`, "verify-email");
+    expect(email.text).toContain(`E2E Org ${slug} on Handly`);
+    const link = linkIn(email);
+    expect(link.startsWith(workspaceUrl(slug))).toBe(true);
+
+    await page.goto(link);
+    await page.waitForURL(`${workspaceUrl(slug)}/admin`, { timeout: 30_000 });
+    await expect(page.getByText(/Confirm your email address/)).toHaveCount(0);
   });
 });
 
