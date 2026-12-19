@@ -1,11 +1,11 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { activityLog, notifications, user } from "@/lib/db/schema";
 import { requireActor, requirePeopleManager, requireStaff } from "@/lib/data/dal/session";
 import { canManagePeople, normaliseRole, STAFF_ROLES } from "@/lib/roles";
-import { makePage, parsePage, type Page } from "@/lib/pagination";
+import { containsPattern, DEFAULT_PAGE_SIZE, makePage, parsePage, type Page } from "@/lib/pagination";
 import type { Person } from "@/lib/view-types";
 
 /* ------------------------------------------------------------------ */
@@ -205,33 +205,61 @@ const personColumns = {
   ticketCount: sql<number>`(select count(*)::int from tickets t where t.organization_id = "user"."organization_id" and t.creator_id = "user"."id")`,
 };
 
-/** Customer accounts — admin only. */
-/** Customers of this workspace (owner or admin only). */
-export async function listCustomers(): Promise<PersonView[]> {
-  const { organizationId } = await requirePeopleManager();
-  const rows = await db
-    .select(personColumns)
-    .from(user)
-    .where(
-      and(
-        eq(user.organizationId, organizationId),
-        sql`coalesce(${user.role}, 'customer') not in ('owner', 'admin', 'agent')`,
-      ),
-    )
-    .orderBy(desc(user.createdAt));
-  return rows.map(toPerson);
+export interface PeopleQuery {
+  /** Matches name or email, anywhere, case-insensitive. Empty: everyone. */
+  q?: string;
+  page?: string | string[];
+  pageSize?: number;
 }
 
-/** Admin accounts — admin only. */
-/** The workspace's team: owner, admins and agents (owner or admin only). */
-export async function listTeam(): Promise<PersonView[]> {
+/** Name or email contains the search, with wildcards taken literally. */
+function matchesSearch(q: string | undefined) {
+  if (!q) return undefined;
+  const pattern = containsPattern(q);
+  return or(ilike(user.name, pattern), ilike(user.email, pattern));
+}
+
+async function pageOfPeople(
+  where: SQL | undefined,
+  orderBy: SQL | SQL[],
+  query: PeopleQuery,
+): Promise<Page<PersonView>> {
+  const params = parsePage(query.page, query.pageSize ?? DEFAULT_PAGE_SIZE);
+  const [rows, [countRow]] = await Promise.all([
+    db
+      .select(personColumns)
+      .from(user)
+      .where(where)
+      .orderBy(...(Array.isArray(orderBy) ? orderBy : [orderBy]))
+      .limit(params.pageSize)
+      .offset(params.offset),
+    db.select({ n: sql<number>`count(*)::int` }).from(user).where(where),
+  ]);
+  return makePage(rows.map(toPerson), countRow?.n ?? 0, params);
+}
+
+/** Customers of this workspace, newest first, paged and searchable (owner or admin only). */
+export async function listCustomers(query: PeopleQuery = {}): Promise<Page<PersonView>> {
   const { organizationId } = await requirePeopleManager();
-  const rows = await db
-    .select(personColumns)
-    .from(user)
-    .where(and(eq(user.organizationId, organizationId), inArray(user.role, [...STAFF_ROLES])))
-    .orderBy(asc(user.createdAt));
-  return rows.map(toPerson);
+  return pageOfPeople(
+    and(
+      eq(user.organizationId, organizationId),
+      sql`coalesce(${user.role}, 'customer') not in ('owner', 'admin', 'agent')`,
+      matchesSearch(query.q),
+    ),
+    desc(user.createdAt),
+    query,
+  );
+}
+
+/** The workspace's team (owner, admins, agents), oldest first, paged and searchable (owner or admin only). */
+export async function listTeam(query: PeopleQuery = {}): Promise<Page<PersonView>> {
+  const { organizationId } = await requirePeopleManager();
+  return pageOfPeople(
+    and(eq(user.organizationId, organizationId), inArray(user.role, [...STAFF_ROLES]), matchesSearch(query.q)),
+    asc(user.createdAt),
+    query,
+  );
 }
 
 /** Staff a ticket can be assigned to: every active teammate (any staff member). */
