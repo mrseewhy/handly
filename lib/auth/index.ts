@@ -14,6 +14,7 @@ import { scopeAdapterToWorkspace, type WorkspaceScope } from "@/lib/auth/scoped-
 import { handoff } from "@/lib/auth/handoff-plugin";
 import { sendEmail } from "@/lib/email/send";
 import { passwordResetEmail, verificationEmail } from "@/lib/email/templates";
+import { isStaff, normaliseRole } from "@/lib/roles";
 
 /**
  * Better Auth, one instance per workspace (docs/multi-tenancy.md §5).
@@ -130,7 +131,14 @@ const createAuth = (organizationId: WorkspaceScope, hosts: string[]) =>
               await sendEmail({
                 to: user.email,
                 tag: "verify-email",
-                ...verificationEmail({ workspace: await workspaceName(organizationId), name: user.name, link: url }),
+                ...verificationEmail({
+                  workspace: await workspaceName(organizationId),
+                  name: user.name,
+                  link: url,
+                  // Owners confirm too (sent at sign-up); their email isn't about opening tickets.
+                  // A missing role reads as customer (normaliseRole), so customers never get staff wording.
+                  staff: isStaff(normaliseRole((user as { role?: string | null }).role)),
+                }),
               });
             },
           },

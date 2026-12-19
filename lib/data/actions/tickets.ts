@@ -486,8 +486,13 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
       organizationId: actor.organizationId,
       actorId: actor.id,
       actorName: actor.name,
-      kind: input.status ? "status_change" : "assignment",
-      action: input.status ? `moved to ${labelFor(input.status)}` : "updated",
+      kind: statusChanged ? "status_change" : "assignment",
+      action: await describeTicketChange(tx, actor, {
+        status: statusChanged ? input.status : undefined,
+        assigneeId: assigneeChanged ? input.assigneeId : undefined,
+        priority: patch.priority ? input.priority : undefined,
+        category: patch.category ? input.category : undefined,
+      }),
       target: `${ticket.id} · ${ticket.subject}`,
       href: `/admin/tickets/${ticket.id}`,
       createdAt: now,
@@ -869,4 +874,31 @@ export async function markNotificationRead(id: string): Promise<ActionResult> {
   await revalidateTenantPath("/dashboard/notifications");
   await revalidateTenantPath("/admin/notifications");
   return { ok: true, data: undefined };
+}
+
+/**
+ * The activity log's verb for a ticket change, read as "<person> <action>
+ * <ticket>": "moved to Resolved", "assigned Tayo Agent to", "unassigned",
+ * "set priority to High on". The most telling change wins when several
+ * happen at once.
+ */
+async function describeTicketChange(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  actor: { id: string; organizationId: string },
+  change: { status?: string; assigneeId?: string | null; priority?: string; category?: string },
+): Promise<string> {
+  if (change.status) return `moved to ${labelFor(change.status)}`;
+  if (change.assigneeId === null) return "unassigned";
+  if (change.assigneeId === actor.id) return "assigned themselves to";
+  if (change.assigneeId) {
+    const [assignee] = await tx
+      .select({ name: user.name })
+      .from(user)
+      .where(and(eq(user.organizationId, actor.organizationId), eq(user.id, change.assigneeId)))
+      .limit(1);
+    return assignee ? `assigned ${assignee.name} to` : "assigned";
+  }
+  if (change.priority) return `set priority to ${labelFor(change.priority)} on`;
+  if (change.category) return `set category to ${labelFor(change.category)} on`;
+  return "updated";
 }

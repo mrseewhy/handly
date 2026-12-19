@@ -129,6 +129,7 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
         thread: thread.length > 0 ? thread : [{ from: "customer", body: ticket.description }],
         examples: similar.examples,
         exampleNames: similar.names,
+        workspace: ticket.workspace,
       },
       geminiGenerate,
     );
