@@ -6,6 +6,7 @@ import { activityLog, notifications, user } from "@/lib/db/schema";
 import { requireActor, requirePeopleManager, requireStaff } from "@/lib/data/dal/session";
 import { canManagePeople, normaliseRole, STAFF_ROLES } from "@/lib/roles";
 import { containsPattern, DEFAULT_PAGE_SIZE, makePage, parsePage, type Page } from "@/lib/pagination";
+import { ACTIVE_STATUSES } from "@/lib/ticket-config";
 import type { Person } from "@/lib/view-types";
 
 /* ------------------------------------------------------------------ */
@@ -166,6 +167,7 @@ interface PersonQueryRow {
   createdAt: Date;
   lastSeenAt: Date | null;
   ticketCount: number;
+  assignedCount?: number;
 }
 
 function toPerson(row: PersonQueryRow): PersonView {
@@ -184,6 +186,7 @@ function toPerson(row: PersonQueryRow): PersonView {
     joinedAt: row.createdAt.toISOString(),
     status: row.suspendedAt ? "suspended" : "active",
     ticketCount: row.ticketCount,
+    assignedCount: row.assignedCount,
     lastSeenAt: row.lastSeenAt?.toISOString(),
   };
 }
@@ -205,6 +208,18 @@ const personColumns = {
   ticketCount: sql<number>`(select count(*)::int from tickets t where t.organization_id = "user"."organization_id" and t.creator_id = "user"."id")`,
 };
 
+/** Team rows also count the active tickets assigned to each person (the Team page's "Open assigned"). */
+const teamColumns = {
+  ...personColumns,
+  // Qualified by hand, like the columns above.
+  assignedCount: sql<number>`(select count(*)::int from tickets t
+    where t.organization_id = "user"."organization_id" and t.assignee_id = "user"."id"
+    and t.status::text in (${sql.join(
+      ACTIVE_STATUSES.map((s) => sql`${s}`),
+      sql`, `,
+    )}))`,
+};
+
 export interface PeopleQuery {
   /** Matches name or email, anywhere, case-insensitive. Empty: everyone. */
   q?: string;
@@ -223,11 +238,12 @@ async function pageOfPeople(
   where: SQL | undefined,
   orderBy: SQL | SQL[],
   query: PeopleQuery,
+  columns: typeof personColumns | typeof teamColumns = personColumns,
 ): Promise<Page<PersonView>> {
   const params = parsePage(query.page, query.pageSize ?? DEFAULT_PAGE_SIZE);
   const [rows, [countRow]] = await Promise.all([
     db
-      .select(personColumns)
+      .select(columns)
       .from(user)
       .where(where)
       .orderBy(...(Array.isArray(orderBy) ? orderBy : [orderBy]))
@@ -259,6 +275,7 @@ export async function listTeam(query: PeopleQuery = {}): Promise<Page<PersonView
     and(eq(user.organizationId, organizationId), inArray(user.role, [...STAFF_ROLES]), matchesSearch(query.q)),
     asc(user.createdAt),
     query,
+    teamColumns,
   );
 }
 
