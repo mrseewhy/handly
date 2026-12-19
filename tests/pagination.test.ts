@@ -10,7 +10,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { makePage, parsePage, DEFAULT_PAGE_SIZE } from "../lib/pagination.ts";
+import {
+  containsPattern,
+  DEFAULT_PAGE_SIZE,
+  describeRange,
+  makePage,
+  parsePage,
+  parsePageSize,
+  parseSearch,
+} from "../lib/pagination.ts";
 
 describe("parsePage", () => {
   it("defaults to page 1", () => {
@@ -64,5 +72,43 @@ describe("makePage", () => {
     const page = makePage([1], 21, { page: 3, pageSize: 10, offset: 20 });
     assert.equal(page.hasNext, false);
     assert.equal(page.hasPrevious, true);
+  });
+});
+
+
+describe("parsePageSize", () => {
+  it("accepts 20, 50 and 100, and falls back to 20", () => {
+    assert.equal(parsePageSize("50"), 50);
+    assert.equal(parsePageSize(["100"]), 100);
+    for (const bad of [undefined, "", "10", "1000", "abc", "-50"]) {
+      assert.equal(parsePageSize(bad), 20, String(bad));
+    }
+  });
+});
+
+describe("parseSearch", () => {
+  it("trims, collapses spaces and caps the length", () => {
+    assert.equal(parseSearch("  Chidi   Customer "), "Chidi Customer");
+    assert.equal(parseSearch(undefined), "");
+    assert.equal(parseSearch("x".repeat(500)).length, 100);
+  });
+});
+
+describe("containsPattern", () => {
+  it("matches anywhere and takes wildcards literally", () => {
+    assert.equal(containsPattern("chidi"), "%chidi%");
+    assert.equal(containsPattern("50%_off"), "%50\\%\\_off%");
+    assert.equal(containsPattern("a\\b"), "%a\\\\b%");
+  });
+});
+
+describe("describeRange", () => {
+  it("says which rows are on screen", () => {
+    const page2 = makePage(new Array(20).fill(0), 57, parsePage("2", 20));
+    assert.equal(describeRange(page2, "user", "users"), "Showing 21–40 of 57 users");
+    const last = makePage(new Array(17).fill(0), 57, parsePage("3", 20));
+    assert.equal(describeRange(last, "user", "users"), "Showing 41–57 of 57 users");
+    assert.equal(describeRange(makePage([0], 1, parsePage("1", 20)), "user", "users"), "Showing 1 user");
+    assert.equal(describeRange(makePage([], 0, parsePage("1", 20)), "user", "users"), "No users");
   });
 });
