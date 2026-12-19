@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gotoReady, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
+import { createTicket, gotoReady, signIn, signOut, stamp, submitSignUpForm } from "./helpers";
 
 /**
  * Roles inside a workspace (lib/roles.ts, docs/multi-tenancy.md §6).
@@ -40,6 +40,34 @@ test.describe("roles", () => {
     const agentRow = page.locator("tr", { hasText: "Sam Okafor" });
     await expect(agentRow).toContainText("Agent");
     await expect(agentRow.getByRole("button", { name: "Make Sam Okafor an admin" })).toBeVisible();
+  });
+
+  test("an agent's Open assigned count goes up when a ticket is assigned to them", async ({ page }) => {
+    test.setTimeout(150_000);
+    await signIn(page, "alex");
+    const id = await createTicket(page, {
+      subject: `Assign to Sam ${stamp()}`,
+      description: "Please have an agent look at this one.",
+    });
+    await signOut(page);
+
+    await signIn(page, "admin");
+    const assignedCell = async () => {
+      await gotoReady(page, "/admin/admins");
+      // Columns: Name, Role, Status, Joined, Open assigned, Actions.
+      const cell = page.locator("tr", { hasText: "Sam Okafor" }).locator("td").nth(4);
+      return Number(await cell.textContent());
+    };
+    const before = await assignedCell();
+    await expect(page.locator("th", { hasText: "Open assigned" })).toBeVisible();
+
+    await gotoReady(page, `/admin/tickets/${id}`);
+    const assignee = page.locator("#assignee");
+    await assignee.selectOption({ label: "Sam Okafor" });
+    await expect(assignee).not.toHaveValue("", { timeout: 20_000 });
+    await expect(assignee).toBeEnabled({ timeout: 20_000 });
+
+    expect(await assignedCell()).toBe(before + 1);
   });
 
   test("a customer can be made an agent, then an admin, then removed", async ({ page }) => {

@@ -51,7 +51,7 @@ export default async function TeamPage() {
                 <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Role</th>
                 <th scope="col" className="px-4 py-2.5">Status</th>
                 <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">Joined</th>
-                <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">Assigned</th>
+                <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">Open assigned</th>
                 <th scope="col" className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -79,7 +79,7 @@ export default async function TeamPage() {
                     {admin.joinedAt && formatDate(admin.joinedAt)}
                   </td>
                   <td className="hidden px-4 py-3 font-mono text-[13px] tabular-nums text-muted-foreground lg:table-cell">
-                    {admin.ticketCount}
+                    {admin.assignedCount ?? 0}
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">

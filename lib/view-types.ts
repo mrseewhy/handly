@@ -60,7 +60,10 @@ export interface Person {
   initials: string;
   joinedAt: string;
   status: "active" | "invited" | "suspended";
+  /** Tickets this person created. */
   ticketCount: number;
+  /** Team rows only: active tickets (open, in progress, pending, on hold) assigned to them. */
+  assignedCount?: number;
   lastSeenAt?: string;
   /** Job title, when we have one. Currently unused by the seed. */
   title?: string;
