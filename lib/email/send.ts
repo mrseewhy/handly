@@ -8,8 +8,12 @@ import type { EmailContent } from "./templates.ts";
  *   /api/dev/emails, which the e2e tests use). Nothing leaves the machine.
  * - "resend": sends through Resend's HTTP API. Needs RESEND_API_KEY and
  *   EMAIL_FROM (an address on a domain verified with Resend).
- * - "log": writes the message to the server log. The production fallback
- *   until a provider is configured, so links are never silently dropped.
+ * - "log": delivers nothing and logs one line (recipient, tag, subject),
+ *   never the body: emails carry sign-in, reset and invitation links, and
+ *   logs are read by more people and kept longer than inboxes. The
+ *   production fallback until a provider is configured; it reports
+ *   { ok: false } so callers know the email did not go out (an inviter is
+ *   then shown the link to pass on).
  *
  * Sending never throws: a failed send is logged and reported as
  * { ok: false }, and callers decide whether that matters (an invitation is
@@ -92,8 +96,10 @@ export async function sendEmail(email: OutgoingEmail): Promise<{ ok: boolean }> 
       console.info(`[email] ${email.tag} to ${email.to}: "${email.subject}" (read it at /dev/mail)`);
       return { ok: true };
     }
-    console.info(`[email] ${email.tag} to ${email.to}: "${email.subject}"\n${email.text}`);
-    return { ok: true };
+    console.warn(
+      `[email] not sent (no email provider; set EMAIL_DRIVER=resend): ${email.tag} to ${email.to}: "${email.subject}"`,
+    );
+    return { ok: false };
   } catch (error) {
     console.error(`[email] ${email.tag} to ${email.to} failed`, error);
     return { ok: false };
