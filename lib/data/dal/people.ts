@@ -6,6 +6,7 @@ import { activityLog, notifications, user } from "@/lib/db/schema";
 import { requireActor, requirePeopleManager, requireStaff } from "@/lib/data/dal/session";
 import { canManagePeople, normaliseRole, STAFF_ROLES } from "@/lib/roles";
 import { makePage, parsePage, type Page } from "@/lib/pagination";
+import { ACTIVE_STATUSES } from "@/lib/ticket-config";
 import type { Person } from "@/lib/view-types";
 
 /* ------------------------------------------------------------------ */
@@ -166,6 +167,7 @@ interface PersonQueryRow {
   createdAt: Date;
   lastSeenAt: Date | null;
   ticketCount: number;
+  assignedCount?: number;
 }
 
 function toPerson(row: PersonQueryRow): PersonView {
@@ -184,6 +186,7 @@ function toPerson(row: PersonQueryRow): PersonView {
     joinedAt: row.createdAt.toISOString(),
     status: row.suspendedAt ? "suspended" : "active",
     ticketCount: row.ticketCount,
+    assignedCount: row.assignedCount,
     lastSeenAt: row.lastSeenAt?.toISOString(),
   };
 }
@@ -203,6 +206,18 @@ const personColumns = {
     (value: string | Date | null) => (value ? new Date(value) : null),
   ),
   ticketCount: sql<number>`(select count(*)::int from tickets t where t.organization_id = "user"."organization_id" and t.creator_id = "user"."id")`,
+};
+
+/** Team rows also count the active tickets assigned to each person (the Team page's "Open assigned"). */
+const teamColumns = {
+  ...personColumns,
+  // Qualified by hand, like the columns above.
+  assignedCount: sql<number>`(select count(*)::int from tickets t
+    where t.organization_id = "user"."organization_id" and t.assignee_id = "user"."id"
+    and t.status::text in (${sql.join(
+      ACTIVE_STATUSES.map((s) => sql`${s}`),
+      sql`, `,
+    )}))`,
 };
 
 /** Customer accounts — admin only. */
@@ -227,7 +242,7 @@ export async function listCustomers(): Promise<PersonView[]> {
 export async function listTeam(): Promise<PersonView[]> {
   const { organizationId } = await requirePeopleManager();
   const rows = await db
-    .select(personColumns)
+    .select(teamColumns)
     .from(user)
     .where(and(eq(user.organizationId, organizationId), inArray(user.role, [...STAFF_ROLES])))
     .orderBy(asc(user.createdAt));
