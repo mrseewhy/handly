@@ -49,7 +49,7 @@ export const aiNever = [
 export const workspaceSpec = [
   {
     term: "Address",
-    detail: "Your own subdomain from the first minute, like acme.handly.app. Add your own domain, like support.acme.com, whenever you're ready.",
+    detail: "Your own subdomain from the first minute, like acme.handly.com.ng. Add your own domain, like support.acme.com, whenever you're ready.",
   },
   {
     term: "Team",
