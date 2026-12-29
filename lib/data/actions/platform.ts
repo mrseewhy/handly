@@ -109,7 +109,7 @@ export async function platformRequestPasswordReset(email: string): Promise<Actio
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail("Enter a valid email address.");
 
-  const limit = rateLimit(await clientKey("platform-reset"), { limit: 3, windowMs: 15 * 60_000 });
+  const limit = await rateLimit(await clientKey("platform-reset"), { limit: 3, windowMs: 15 * 60_000 });
   if (!limit.ok) return fail("Too many reset requests. Try again later.");
 
   try {
