@@ -21,7 +21,9 @@ import { passwordResetEmail, verificationEmail } from "@/lib/email/templates";
  * - Each instance's database adapter only sees its workspace's users (see
  *   scoped-adapter.ts), so the same email can hold separate accounts in two
  *   workspaces, and sign-in, sign-up and password reset never cross over.
- * - Credentials (email + password) sign-in, no email verification yet.
+ * - Credentials (email + password) sign-in; workspace accounts confirm their
+ *   email before opening tickets. Only email links are served over HTTP
+ *   (lib/auth/http-allowlist.ts); everything else goes through server actions.
  * - URLs are built from the request host and cookies stay host-only, so
  *   reset links and sessions belong to the subdomain they came from.
  * - Suspension is ours, not a plugin's: a suspended account cannot start a
@@ -136,9 +138,20 @@ const createAuth = (organizationId: WorkspaceScope, hosts: string[]) =>
           },
 
     user: {
-      // Account self-deletion. Off by default in Better Auth; our DAL guards
-      // it so an account with open tickets cannot be removed.
-      deleteUser: { enabled: true },
+      // Account self-deletion, only through deleteOwnAccount (the HTTP
+      // endpoint is closed, see lib/auth/http-allowlist.ts), which also
+      // refuses accounts with open tickets. The owner rule is repeated here
+      // so no path can leave a workspace without an owner.
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (deleted) => {
+          if ((deleted as { role?: string | null }).role === "owner") {
+            throw new APIError("FORBIDDEN", {
+              message: "Transfer ownership of the workspace before deleting this account.",
+            });
+          }
+        },
+      },
       additionalFields: {
         // Never accepted from the client: sign-up and update-user must not let
         // anyone choose "admin". Admins are made only by promoteToAdmin().

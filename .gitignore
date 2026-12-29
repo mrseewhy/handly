@@ -50,3 +50,6 @@ next-env.d.ts
 # AI evaluation run reports (recorded responses in evaluation/cache are committed)
 /evaluation/runs/
 !.env.example
+
+# Claude Code local settings and worktrees
+/.claude/
