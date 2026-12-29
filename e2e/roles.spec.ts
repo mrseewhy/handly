@@ -111,3 +111,32 @@ test.describe("activity", () => {
     await expect(page.locator("main")).not.toContainText("Alex Rivera");
   });
 });
+
+test.describe("people tables", () => {
+  test("the owner searches users and the team by name or email, and picks a page size", async ({ page }) => {
+    await signIn(page, "admin");
+
+    // Users: search by email finds the customer, a nonsense search finds nobody.
+    await gotoReady(page, "/admin/users");
+    await page.getByRole("searchbox", { name: /search users/i }).fill("brightpath");
+    await page.getByRole("button", { name: "Search", exact: true }).last().click();
+    await expect(page).toHaveURL(/\/admin\/users\?q=brightpath/);
+    await expect(page.locator("main tbody tr")).toHaveCount(1);
+    await expect(page.locator("main tbody")).toContainText("alex@brightpath.io");
+
+    await gotoReady(page, "/admin/users?q=nobody-has-this-name");
+    await expect(page.getByRole("heading", { name: /No users match/ })).toBeVisible();
+
+    // Picking a page size applies at once and is kept in the address.
+    await gotoReady(page, "/admin/users");
+    await page.getByLabel("Show").selectOption("50");
+    await expect(page).toHaveURL(/size=50/);
+
+    // Team: search by name.
+    await gotoReady(page, "/admin/admins");
+    await page.getByRole("searchbox", { name: /search teammates/i }).fill("Sam");
+    await page.getByRole("button", { name: "Search", exact: true }).last().click();
+    await expect(page.locator("main tbody tr")).toHaveCount(1);
+    await expect(page.locator("main tbody")).toContainText("Sam Okafor");
+  });
+});

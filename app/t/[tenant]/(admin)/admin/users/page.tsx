@@ -10,6 +10,9 @@ import { UserActions } from "@/components/admin/user-actions";
 import { AddToTeamButton } from "@/components/admin/add-to-team-button";
 import { cn } from "@/lib/cn";
 import { requirePeopleManagerPage } from "@/lib/data/dal/session";
+import { PeopleToolbar } from "@/components/admin/people-toolbar";
+import { Pagination } from "@/components/ui/pagination";
+import { describeRange, parsePageSize, parseSearch } from "@/lib/pagination";
 
 const userStatusBadge: Record<string, string> = {
   active: "text-success bg-success-subtle",
@@ -21,9 +24,17 @@ export const metadata = {
   title: "Users · Handly admin",
 };
 
-export default async function ManageUsersPage() {
+export default async function ManageUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; size?: string; page?: string }>;
+}) {
   await requirePeopleManagerPage();
-  const adminUsers = await listCustomers();
+  const params = await searchParams;
+  const q = parseSearch(params.q);
+  const size = parsePageSize(params.size);
+  const result = await listCustomers({ q, page: params.page, pageSize: size });
+  const adminUsers = result.items;
 
   return (
     <div className="space-y-6">
@@ -39,41 +50,60 @@ export default async function ManageUsersPage() {
         ]}
       />
 
-      
-      <Card className="overflow-hidden">
-        <table className="w-full text-sm">
-          <caption className="sr-only">Customer accounts</caption>
-          <thead>
-            <tr className="bg-surface-muted text-left text-xs font-semibold text-muted-foreground">
-              <th scope="col" className="px-4 py-2.5">User</th>
-              <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Joined</th>
-              <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Tickets</th>
-              <th scope="col" className="px-4 py-2.5">Status</th>
-              <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">Last seen</th>
-              <th scope="col" className="px-4 py-2.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {adminUsers.map((u) => (
-              <UserRow key={u.id} user={u} />
-            ))}
-          </tbody>
-        </table>
-      </Card>
+      <PeopleToolbar action="/admin/users" q={q} size={size} noun="users" />
+
+      {adminUsers.length > 0 && (
+        <Card className="overflow-hidden">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Customer accounts</caption>
+            <thead>
+              <tr className="bg-surface-muted text-left text-xs font-semibold text-muted-foreground">
+                <th scope="col" className="px-4 py-2.5">User</th>
+                <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Joined</th>
+                <th scope="col" className="hidden px-4 py-2.5 md:table-cell">Tickets</th>
+                <th scope="col" className="px-4 py-2.5">Status</th>
+                <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">Last seen</th>
+                <th scope="col" className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {adminUsers.map((u) => (
+                <UserRow key={u.id} user={u} />
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       {adminUsers.length === 0 ? (
         <Card>
-          <EmptyState
-            icon={UsersIcon}
-            title="No users yet"
-            description="Customer accounts will appear here once they contact support."
-          />
+          {q ? (
+            <EmptyState
+              icon={UsersIcon}
+              title={`No users match “${q}”`}
+              description="Try part of their name or email address."
+            />
+          ) : (
+            <EmptyState
+              icon={UsersIcon}
+              title="No users yet"
+              description="Customer accounts will appear here once they contact support."
+            />
+          )}
         </Card>
       ) : null}
 
-      <p className="text-[13px] text-subtle-foreground" aria-live="polite">
-        Showing {adminUsers.length} user{adminUsers.length === 1 ? "" : "s"}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] text-subtle-foreground" aria-live="polite">
+          {describeRange(result, "user", "users")}
+          {q && ` matching “${q}”`}
+        </p>
+        <Pagination
+          page={result}
+          basePath="/admin/users"
+          query={{ q: q || undefined, size: size === 20 ? undefined : String(size) }}
+        />
+      </div>
     </div>
   );
 }

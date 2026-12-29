@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Users as UsersIcon } from "lucide-react";
 import { listTeam } from "@/lib/data/dal/people";
 import { listOpenInvitations } from "@/lib/data/dal/invitations";
 import { InvitePanel } from "@/components/admin/invite-panel";
 import { formatDate } from "@/lib/format";
 import { Breadcrumbs } from "@/components/ui/breadcrumb";
-import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState, PageHeader } from "@/components/ui/page-header";
+import { Pagination } from "@/components/ui/pagination";
+import { PeopleToolbar } from "@/components/admin/people-toolbar";
+import { describeRange, parsePageSize, parseSearch } from "@/lib/pagination";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, Badge } from "@/components/ui/avatar";
 import { TeamRowActions } from "@/components/admin/team-row-actions";
@@ -23,9 +26,20 @@ const statusBadge: Record<string, string> = {
 };
 
 /** The workspace's team: owner, admins and agents. Owner or admin only. */
-export default async function TeamPage() {
+export default async function TeamPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; size?: string; page?: string }>;
+}) {
   const viewer = await requirePeopleManagerPage();
-  const [team, invitations] = await Promise.all([listTeam(), listOpenInvitations()]);
+  const params = await searchParams;
+  const q = parseSearch(params.q);
+  const size = parsePageSize(params.size);
+  const [result, invitations] = await Promise.all([
+    listTeam({ q, page: params.page, pageSize: size }),
+    listOpenInvitations(),
+  ]);
+  const team = result.items;
 
   return (
     <div className="space-y-6">
@@ -41,6 +55,19 @@ export default async function TeamPage() {
         ]}
       />
 
+      <PeopleToolbar action="/admin/admins" q={q} size={size} noun="teammates" />
+
+      {team.length === 0 && (
+        <Card>
+          <EmptyState
+            icon={UsersIcon}
+            title={`No teammates match “${q}”`}
+            description="Try part of their name or email address."
+          />
+        </Card>
+      )}
+
+      {team.length > 0 && (
       <Card>
         <CardContent className="p-0">
           <table className="w-full text-sm">
@@ -98,6 +125,19 @@ export default async function TeamPage() {
           </table>
         </CardContent>
       </Card>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] text-subtle-foreground" aria-live="polite">
+          {describeRange(result, "teammate", "teammates")}
+          {q && ` matching “${q}”`}
+        </p>
+        <Pagination
+          page={result}
+          basePath="/admin/admins"
+          query={{ q: q || undefined, size: size === 20 ? undefined : String(size) }}
+        />
+      </div>
 
       <InvitePanel invitations={invitations} />
 
