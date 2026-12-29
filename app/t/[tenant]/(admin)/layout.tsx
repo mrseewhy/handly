@@ -41,9 +41,9 @@ export default async function AdminLayout({
     >
       {/* useSearchParams in the notice needs a Suspense boundary. */}
       <Suspense fallback={null}>
-        <EmailConfirmedNotice />
+        <EmailConfirmedNotice staff />
       </Suspense>
-      {!actor.emailVerified && <VerifyEmailBanner email={actor.email} />}
+      {!actor.emailVerified && <VerifyEmailBanner email={actor.email} staff />}
       {children}
     </DashboardShell>
   );

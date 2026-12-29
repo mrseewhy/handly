@@ -99,13 +99,22 @@ function useNavSections(
   return (role === "admin" ? admin : user).filter((section) => section.items.length > 0);
 }
 
-function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
-  const pathname = usePathname();
-  const active =
-    item.href === "/admin" || item.href === "/dashboard/tickets"
-      ? pathname === item.href
-      : pathname === item.href || pathname.startsWith(item.href + "/");
+/**
+ * The one nav item for the current page: the longest href that matches it,
+ * so /admin/tickets/unanswered lights up "Unanswered" and not "All tickets"
+ * too. Dashboard roots only match exactly.
+ */
+function activeHref(pathname: string, items: NavItem[]): string | null {
+  let best: string | null = null;
+  for (const { href } of items) {
+    const exactOnly = href === "/admin" || href === "/dashboard/tickets";
+    const matches = exactOnly ? pathname === href : pathname === href || pathname.startsWith(href + "/");
+    if (matches && (!best || href.length > best.length)) best = href;
+  }
+  return best;
+}
 
+function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
   const Icon = item.icon;
   return (
     <Link
@@ -119,7 +128,8 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden />
       <span className="truncate">{item.label}</span>
-      {item.count !== undefined && (
+      {/* Only a count worth looking at: an empty queue shows no badge. */}
+      {item.count !== undefined && item.count > 0 && (
         <span
           className={cn(
             "ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold",
@@ -147,6 +157,8 @@ function SidebarNav({
   onNavigate?: () => void;
 }) {
   const sections = useNavSections(role, unansweredCount, managesPeople);
+  const pathname = usePathname();
+  const current = activeHref(pathname, sections.flatMap((section) => section.items));
   return (
     <nav aria-label="Primary" className="flex-1 space-y-6 overflow-y-auto p-3">
       {sections.map((section) => (
@@ -156,7 +168,7 @@ function SidebarNav({
           </p>
           <div className="space-y-0.5">
             {section.items.map((item) => (
-              <NavLink key={item.href} item={item} onNavigate={onNavigate} />
+              <NavLink key={item.href} item={item} active={item.href === current} onNavigate={onNavigate} />
             ))}
           </div>
         </div>

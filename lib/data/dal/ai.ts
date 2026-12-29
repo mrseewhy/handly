@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aiSuggestions, ticketReplies, tickets } from "@/lib/db/schema";
+import { aiSuggestions, organizations, ticketReplies, tickets } from "@/lib/db/schema";
 import { findSimilarResolved as findSimilarResolvedIn } from "@/lib/ai/similar-tickets";
 import {
   getAiUsageToday as getAiUsageTodayIn,
@@ -151,8 +151,11 @@ export async function getTicketForAi(organizationId: string, ticketId: string) {
       priority: tickets.priority,
       creatorName: tickets.creatorName,
       creatorEmail: tickets.creatorEmail,
+      // The business the ticket was sent to: the prompts name it.
+      workspace: organizations.name,
     })
     .from(tickets)
+    .innerJoin(organizations, eq(organizations.id, tickets.organizationId))
     .where(and(eq(tickets.organizationId, organizationId), eq(tickets.id, ticketId)))
     .limit(1);
   return ticket ?? null;

@@ -92,6 +92,7 @@ export function NotificationList({ items }: { items: AppNotification[] }) {
                   <time
                     dateTime={n.at}
                     className="mt-1 block text-[11px] text-subtle-foreground"
+                    suppressHydrationWarning
                   >
                     {formatRelativeTime(n.at)}
                   </time>

@@ -16,10 +16,10 @@ import {
   type TriageSuggestion,
 } from "./guardrails.ts";
 import {
-  DRAFT_SYSTEM,
   draftPrompt,
-  TRIAGE_SYSTEM,
+  draftSystem,
   triagePrompt,
+  triageSystem,
   type DraftExample,
 } from "./prompts.ts";
 import { draftSchema, triageSchema } from "./schemas.ts";
@@ -78,12 +78,17 @@ export interface TriageRun {
 }
 
 export async function runTriage(
-  input: TriageInput & { customerCategory: string; customerPriority: string },
+  input: TriageInput & {
+    customerCategory: string;
+    customerPriority: string;
+    /** The workspace's name: the business whose customer wrote the ticket. */
+    workspace?: string;
+  },
   generate: Generate,
 ): Promise<TriageRun> {
   const result = await generate({
     task: "triage",
-    system: TRIAGE_SYSTEM,
+    system: triageSystem(input.workspace),
     prompt: triagePrompt(input),
     schema: triageSchema,
   });
@@ -105,6 +110,8 @@ export interface DraftInput {
   examples: DraftExample[];
   /** Names on the past tickets, checked again in the output. */
   exampleNames: string[];
+  /** The workspace's name, for context and the sign-off. */
+  workspace?: string;
 }
 
 export interface DraftRun {
@@ -116,7 +123,7 @@ export interface DraftRun {
 export async function runDraft(input: DraftInput, generate: Generate): Promise<DraftRun> {
   const result = await generate({
     task: "draft",
-    system: DRAFT_SYSTEM,
+    system: draftSystem(input.workspace),
     prompt: draftPrompt(input),
     schema: draftSchema,
   });

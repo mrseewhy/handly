@@ -105,11 +105,13 @@ export function passwordResetEmail(input: { workspace: string; name: string; lin
 }
 
 /** Email address verification (Better Auth's sendVerificationEmail). */
-export function verificationEmail(input: { workspace: string; name: string; link: string }): EmailContent {
+export function verificationEmail(input: { workspace: string; name: string; link: string; staff?: boolean }): EmailContent {
   return build(`Confirm your email for ${input.workspace}`, {
     heading: "Confirm your email address",
     paragraphs: [
-      `Hi ${input.name}, please confirm this is your email address so you can open support tickets with ${input.workspace}.`,
+      input.staff
+        ? `Hi ${input.name}, please confirm this is your email address for ${input.workspace} on Handly, so password resets and notices reach you.`
+        : `Hi ${input.name}, please confirm this is your email address so you can open support tickets with ${input.workspace}.`,
       "The link expires in 24 hours.",
     ],
     button: { label: "Confirm email", url: input.link },

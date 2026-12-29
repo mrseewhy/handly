@@ -45,6 +45,7 @@ export async function triageTicket({
         description: ticket.description,
         customerCategory: ticket.category,
         customerPriority: ticket.priority,
+        workspace: ticket.workspace,
       },
       geminiGenerate,
     );

@@ -96,7 +96,7 @@ export function CreateTicketForm() {
       <CardHeader>
         <CardTitle>Ticket details</CardTitle>
         <CardDescription>
-          We reply to every ticket by email and in this workspace.
+          The team replies here, in this ticket. You&apos;ll get a notification when they do.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -197,7 +197,7 @@ export function CreateTicketForm() {
 
           <CardFooter className="justify-between border-t border-border pt-4">
             <p className="text-[13px] text-muted-foreground">
-              We reply to most tickets within one business day.
+              You can add more details or files after it&apos;s open.
             </p>
             <div className="flex items-center gap-2">
               <ButtonLink href="/dashboard/tickets" variant="ghost" size="md">
