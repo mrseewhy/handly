@@ -45,7 +45,9 @@ Production needs Postgres 15 or newer (Neon is fine; it runs 17+).
 
 Migrations run automatically: Vercel uses `npm run vercel-build`, which runs
 `scripts/deploy-migrate.ts` (production deploys only, under an advisory lock)
-and then `next build`. A failed migration fails the deploy and leaves the
+and then `next build`. They connect directly even when `DATABASE_URL` is
+Neon's `-pooler` address; with another provider's pooler, also set
+`DATABASE_URL_UNPOOLED` to the direct URL. A failed migration fails the deploy and leaves the
 previous deployment live.
 
 ## 3. Environment variables (Vercel → Settings → Environment Variables, Production)
