@@ -8,7 +8,8 @@
  * way to migrate.
  *
  * Safety:
- * - A Postgres advisory lock makes concurrent deploys take turns.
+ * - A Postgres advisory lock makes concurrent deploys take turns. It needs a
+ *   direct connection, not a pooled one (lib/db/direct-url.ts).
  * - A database that still has the pre-multi-tenancy schema (tickets but no
  *   organizations) is refused with instructions instead of half-migrated:
  *   the baseline migration only applies to an empty database
@@ -19,6 +20,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { directDatabaseUrl } from "../lib/db/direct-url.ts";
 import { sslFor } from "../lib/db/ssl.ts";
 
 const LOCK_ID = 7_202_612; // any constant shared by every deploy of this app
@@ -29,7 +31,7 @@ if (!shouldMigrate) {
   process.exit(0);
 }
 
-const url = process.env.DATABASE_URL;
+const url = directDatabaseUrl();
 if (!url) {
   console.error("[deploy-migrate] DATABASE_URL is not set for this deployment.");
   process.exit(1);

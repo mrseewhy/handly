@@ -94,7 +94,7 @@ const chapters = [
     items: [
       {
         title: "Your subdomain",
-        body: "Pick it when you sign up, like acme.handly.app. It's yours from the first minute.",
+        body: "Pick it when you sign up, like acme.handly.com.ng. It's yours from the first minute.",
       },
       {
         title: "Your own domain",
