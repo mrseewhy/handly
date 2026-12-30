@@ -12,9 +12,37 @@ import {
   type AiCallKind,
   type AiUsageToday,
 } from "@/lib/ai/usage";
+import { isAiConfigured } from "@/lib/ai/gemini";
+import { AI_OFF_MESSAGE, aiState, type AiState } from "@/lib/ai/state";
 import { requireStaff } from "@/lib/data/dal/session";
 import type { CheckedDraft, TriageSuggestion } from "@/lib/ai/guardrails";
 import { PROMPT_VERSION } from "@/lib/ai/prompts";
+
+/* ------------------------------------------------------------------ */
+/* The switch                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether AI may run for this workspace: the server needs a model key, and
+ * the workspace must not have switched AI off. Every path that sends ticket
+ * text to the model checks this first.
+ */
+export async function getAiState(organizationId: string): Promise<AiState> {
+  if (!isAiConfigured()) return aiState(false, true);
+  const [row] = await db
+    .select({ aiEnabled: organizations.aiEnabled })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+  // An unknown workspace never reaches the model.
+  return aiState(true, row?.aiEnabled ?? false);
+}
+
+/** Why AI can't run for this workspace, or null when it can. For server actions. */
+export async function aiOffReason(organizationId: string): Promise<string | null> {
+  const state = await getAiState(organizationId);
+  return state === "on" ? null : AI_OFF_MESSAGE[state];
+}
 
 /* ------------------------------------------------------------------ */
 /* Reading suggestions                                                 */

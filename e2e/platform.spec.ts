@@ -180,6 +180,12 @@ test.describe("platform staff", () => {
     }
     await gotoReady(page, `${CONSOLE}/my-activity`);
     await expect(page.getByRole("heading", { name: "My activity", level: 1 })).toBeVisible();
+
+    // Deleting an organisation is for admins; suspended Initech could be deleted.
+    await gotoReady(page, `${CONSOLE}/organizations`);
+    await page.getByRole("link", { name: "Initech", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Restore" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Delete permanently" })).toHaveCount(0);
   });
 
   test("an admin invites a manager, who chooses a password and signs in", async ({ page, browser, request }) => {

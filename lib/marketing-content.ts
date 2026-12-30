@@ -92,7 +92,7 @@ export const marketingFaq = [
   {
     question: "Do we have to use the AI features?",
     answer:
-      "No. Handly works fully without them. When they're on, every suggestion and draft waits for an agent to apply, edit or dismiss it.",
+      "No. Owners and admins can switch them off for the whole workspace, and Handly works fully without them. When they're on, every suggestion and draft waits for an agent to apply, edit or dismiss it.",
   },
   {
     question: "Is our support history used for other companies?",

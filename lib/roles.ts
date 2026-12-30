@@ -56,7 +56,8 @@ export function landingPathFor(role: Role): "/admin" | "/dashboard" {
  * |----------------------------------------------------|:-----:|:-------:|
  * | See the overview, organisations, messages          |   ✓   |    ✓    |
  * | See their own activity (My activity)               |   ✓   |    ✓    |
- * | Suspend, restore and delete organisations          |   ✓   |    ✓    |
+ * | Suspend and restore organisations                  |   ✓   |    ✓    |
+ * | Delete organisations                               |   ✓   |         |
  * | Handle contact messages                            |   ✓   |    ✓    |
  * | Invite staff, change their role, suspend them      |   ✓   |         |
  * | See everyone's activity (Platform activity)        |   ✓   |         |
@@ -71,6 +72,11 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
 export function isPlatformRole(value: string | null | undefined): value is PlatformRole {
   return (PLATFORM_ROLES as readonly string[]).includes(value ?? "");
+}
+
+/** Admins only: deleting an organisation is permanent. */
+export function canDeleteOrganizations(role: PlatformRole): boolean {
+  return role === PLATFORM_ADMIN_ROLE;
 }
 
 /** Admins only: invite platform staff, change their role, suspend them. */

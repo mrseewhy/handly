@@ -285,7 +285,7 @@ On the root domain at `handly.com/admin/platform`, signed in through `handly.com
 - **Organisations list:** name, subdomain, owner email, created date, status, ticket and user counts.
 - **Organisation detail:** the same, plus Suspend (with a reason), Restore and Delete.
 - **Suspend:** the tenant layout and `requireTenant()` show a "This workspace is suspended" page, and all of its sessions are revoked. Data is kept.
-- **Delete:** allowed only for an already-suspended organisation, and the slug must be typed to confirm. It cascades through every tenant table. The slug stays reserved for 30 days so it can't be re-registered at once by someone else.
+- **Delete:** platform admins only (managers can suspend and restore). Allowed only for an already-suspended organisation, and the slug must be typed to confirm. It cascades through every tenant table. The slug stays reserved for 30 days so it can't be re-registered at once by someone else.
 - **Contact messages** from the marketing site.
 - Every action is written to `platform_audit_log`.
 - Platform admins **cannot read tenant tickets** in this phase. If support access is needed later, it should be explicit, time-limited and audited, not a default view.

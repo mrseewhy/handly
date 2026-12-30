@@ -44,3 +44,15 @@ export function resolvedAtFor(
   if (isDoneStatus(to)) return isDoneStatus(from) ? undefined : now;
   return isDoneStatus(from) ? null : undefined;
 }
+
+/** Longest subject and message accepted. Checked in the forms and the actions. */
+export const SUBJECT_MAX_LENGTH = 200;
+export const MESSAGE_MAX_LENGTH = 10_000;
+
+/**
+ * How many tickets and replies one person may send. Each one emails staff and
+ * a new ticket uses the workspace's AI allowance, so one account must not be
+ * able to flood either.
+ */
+export const NEW_TICKET_LIMIT = { limit: 10, windowMs: 60 * 60_000 };
+export const CUSTOMER_REPLY_LIMIT = { limit: 30, windowMs: 10 * 60_000 };

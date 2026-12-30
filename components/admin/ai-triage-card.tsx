@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PriorityBadge } from "@/components/tickets/status-badges";
 import { applyTriage, dismissTriage, rerunTriage } from "@/lib/data/actions/ai";
 import { CATEGORY_LABELS, type TicketCategory, type TicketPriority } from "@/lib/ticket-config";
+import { AI_OFF_MESSAGE, type AiState } from "@/lib/ai/state";
 import type { TriageView } from "@/lib/data/dal/ai";
 
 const SIGNAL_LABELS: Record<string, string> = {
@@ -29,13 +30,14 @@ export function AiTriageCard({
   ticketId,
   triage,
   current,
-  enabled,
+  ai,
 }: {
   ticketId: string;
   triage: TriageView | null;
   current: { category: TicketCategory; priority: TicketPriority };
-  enabled: boolean;
+  ai: AiState;
 }) {
+  const enabled = ai === "on";
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -68,9 +70,7 @@ export function AiTriageCard({
         )}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        {!enabled && (
-          <p className="text-muted-foreground">AI is off. Set GEMINI_API_KEY to turn on triage and reply drafts.</p>
-        )}
+        {ai !== "on" && <p className="text-muted-foreground">{AI_OFF_MESSAGE[ai]}</p>}
 
         {enabled && !triage && (
           <p className="text-muted-foreground">No suggestion yet. New tickets are triaged automatically.</p>

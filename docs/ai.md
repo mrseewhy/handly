@@ -7,7 +7,10 @@ Handly uses Gemini for two things. Neither changes a ticket or sends a message o
 | **Triage** | In the background after a ticket is created (`after()` in `createTicket`), or on "Run again" | Suggested category and priority, a one-line summary, risk signals, and **Apply** / **Dismiss** |
 | **Reply draft** | When an agent clicks **Draft with AI** | A draft in the composer, which past tickets it was based on, and warnings to check before sending |
 
-AI is optional. Without `GEMINI_API_KEY` the app works as before and the AI card says it is off.
+AI is optional at two levels (`getAiState` in `lib/data/dal/ai.ts`, checked before every model call):
+
+- **The server:** without `GEMINI_API_KEY` the app works as before and the AI card says it isn't available.
+- **The workspace:** owners and admins switch it on or off at `/admin/ai` (`organizations.ai_enabled`, on by default). Off means no ticket text is sent to the model; the change is in the activity log.
 
 ## How it is built
 

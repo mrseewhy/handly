@@ -145,7 +145,7 @@ export function applyTriageRules(
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 
 /** Our own email domains: a no-reply sender in a past answer is product knowledge, not personal data. */
-export const OWN_EMAIL_DOMAINS = ["handly.app"];
+export const OWN_EMAIL_DOMAINS = ["handly.com.ng", "handly.app"];
 
 const isOwnEmail = (email: string) =>
   OWN_EMAIL_DOMAINS.some((d) => email.toLowerCase().endsWith(`@${d}`));

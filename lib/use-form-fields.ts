@@ -111,6 +111,14 @@ export const rules = {
   minLength: (length: number, message: string): FieldRule => ({
     validate: (value) => (value.trim().length >= length ? null : message),
   }),
+  /** Between `min` and `max` characters; `message` is shown when it is too short. */
+  lengthBetween: (min: number, max: number, message: string): FieldRule => ({
+    validate: (value) => {
+      const { length } = value.trim();
+      if (length < min) return message;
+      return length > max ? `Use at most ${max.toLocaleString("en-US")} characters (now ${length.toLocaleString("en-US")}).` : null;
+    },
+  }),
   /** Select-style field: any non-empty value is accepted. */
   choice: (message: string): FieldRule => ({
     validate: (value) => (value !== "" ? null : message),

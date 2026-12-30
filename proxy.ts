@@ -139,7 +139,8 @@ export const config = {
   matcher: [
     // Skip API routes (they resolve the host themselves), all Next internals
     // (static files, images, and the dev HMR socket, which a tenant rewrite
-    // would break) and static assets.
-    "/((?!api/|_next/|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
+    // would break) and static assets. robots.txt and sitemap.xml read the host
+    // themselves too; rewritten to a workspace they would be a 404.
+    "/((?!api/|_next/|favicon.ico|robots.txt$|sitemap.xml$|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
   ],
 };

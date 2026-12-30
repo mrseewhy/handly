@@ -13,6 +13,7 @@ import { rules, useFormFields } from "@/lib/use-form-fields";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signUpAction } from "@/lib/data/actions/auth";
+import { LegalNotice } from "@/components/auth/legal-notice";
 import { TurnstileWidget, type TurnstileHandle } from "@/components/auth/turnstile-widget";
 
 const formRules = {
@@ -25,10 +26,13 @@ const perks = ["Track every request in one place", "Get notified when the team r
 
 export function SignUpForm({
   workspace,
+  siteOrigin,
   turnstileSiteKey,
 }: {
   /** The organisation's name, from the subdomain this form is served on. */
   workspace: string;
+  /** The main Handly site, where the terms and privacy policy are. */
+  siteOrigin: string;
   /** Null when production has no Turnstile keys: sign-up is then unavailable. */
   turnstileSiteKey: string | null;
 }) {
@@ -206,6 +210,7 @@ export function SignUpForm({
                 <Button type="submit" className="w-full" disabled={pending || !botToken}>
                   {pending ? "Creating account…" : "Create account"}
                 </Button>
+                <LegalNotice siteOrigin={siteOrigin} />
 
                 <ul className="space-y-1.5 text-[13px] text-muted-foreground">
                   {perks.map((item) => (

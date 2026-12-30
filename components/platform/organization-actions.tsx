@@ -13,10 +13,12 @@ import {
 
 interface Props {
   organization: { id: string; slug: string; name: string; status: "active" | "suspended" };
+  /** Admins only (lib/roles.ts); the server action checks again. */
+  canDelete: boolean;
 }
 
 /** Suspend / restore, and (once suspended) permanent deletion. */
-export function OrganizationActions({ organization }: Props) {
+export function OrganizationActions({ organization, canDelete }: Props) {
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
   const [reason, setReason] = useState("");
@@ -106,7 +108,7 @@ export function OrganizationActions({ organization }: Props) {
             </CardContent>
           </Card>
 
-          <Card className="border-danger">
+          {canDelete && <Card className="border-danger">
             <CardContent className="space-y-3 p-6">
               <h2 className="text-sm font-medium text-danger">Delete organisation</h2>
               <p className="text-[13px] text-muted-foreground">
@@ -136,7 +138,7 @@ export function OrganizationActions({ organization }: Props) {
                 </Button>
               </form>
             </CardContent>
-          </Card>
+          </Card>}
         </>
       )}
     </div>

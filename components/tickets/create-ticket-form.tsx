@@ -10,14 +10,15 @@ import { rules, useFormFields } from "@/lib/use-form-fields";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createTicket } from "@/lib/data/actions/tickets";
+import { MESSAGE_MAX_LENGTH, SUBJECT_MAX_LENGTH } from "@/lib/ticket-rules";
 import { filesToUploadInput } from "@/lib/attachments-config";
 import { AttachmentPicker } from "@/components/tickets/attachment-picker";
 import type { TicketCategory, TicketPriority } from "@/lib/ticket-config";
 
 const formRules = {
-  subject: rules.minLength(5, "Enter a subject for your issue."),
+  subject: rules.lengthBetween(5, SUBJECT_MAX_LENGTH, "Enter a subject for your issue."),
   category: rules.choice("Choose a category."),
-  description: rules.minLength(15, "Add a bit more detail so we can help faster."),
+  description: rules.lengthBetween(15, MESSAGE_MAX_LENGTH, "Add a bit more detail so we can help faster."),
 };
 
 export function CreateTicketForm() {
@@ -96,7 +97,7 @@ export function CreateTicketForm() {
       <CardHeader>
         <CardTitle>Ticket details</CardTitle>
         <CardDescription>
-          The team replies here, in this ticket. You&apos;ll get a notification when they do.
+          The team replies here, in this ticket. We&apos;ll email you when they do.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
