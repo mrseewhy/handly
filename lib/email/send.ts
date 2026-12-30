@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { EmailContent } from "./templates.ts";
 
 /**
@@ -40,6 +41,10 @@ declare global {
 
 const OUTBOX_LIMIT = 200;
 
+const SEND_ATTEMPTS = 3;
+const SEND_TIMEOUT_MS = 10_000;
+const RETRY_DELAY_MS = 1_000;
+
 export function emailDriver(env: Record<string, string | undefined> = process.env): EmailDriver {
   const value = env.EMAIL_DRIVER?.trim().toLowerCase();
   if (value === "outbox" || value === "resend" || value === "log") return value;
@@ -67,20 +72,42 @@ async function sendWithResend(email: OutgoingEmail): Promise<{ ok: boolean; erro
   const from = process.env.EMAIL_FROM;
   if (!key || !from) return { ok: false, error: "RESEND_API_KEY and EMAIL_FROM must be set" };
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from,
-      to: [email.to],
-      subject: email.subject,
-      html: email.html,
-      text: email.text,
-      tags: [{ name: "type", value: email.tag }],
-    }),
+  const body = JSON.stringify({
+    from,
+    to: [email.to],
+    subject: email.subject,
+    html: email.html,
+    text: email.text,
+    tags: [{ name: "type", value: email.tag }],
   });
-  if (response.ok) return { ok: true };
-  return { ok: false, error: `Resend responded ${response.status}: ${(await response.text()).slice(0, 200)}` };
+  // The same key on every attempt, so a retry after a lost response cannot
+  // deliver the email twice.
+  const idempotencyKey = randomUUID();
+
+  let error = "";
+  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt - 1)));
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body,
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      if (response.ok) return { ok: true };
+      error = `Resend responded ${response.status}: ${(await response.text()).slice(0, 200)}`;
+      // Too many requests per second, or Resend's own trouble: worth another
+      // try. Anything else (bad key, unverified domain) fails the same way.
+      if (response.status !== 429 && response.status < 500) break;
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+  return { ok: false, error };
 }
 
 export async function sendEmail(email: OutgoingEmail): Promise<{ ok: boolean }> {

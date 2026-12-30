@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { LegalNotice } from "@/components/auth/legal-notice";
 import { TurnstileWidget, type TurnstileHandle } from "@/components/auth/turnstile-widget";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -222,6 +223,7 @@ export function RegisterForm({
           <p className="text-center text-[13px] text-muted-foreground">
             You will be the workspace owner, and can invite your team next.
           </p>
+          <LegalNotice />
         </form>
       </CardContent>
     </Card>

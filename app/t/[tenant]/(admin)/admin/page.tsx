@@ -24,8 +24,7 @@ import { SlaBadge } from "@/components/ui/sla";
 import { PriorityInline, StatusBadge } from "@/components/tickets/status-badges";
 import { currentTime } from "@/lib/format";
 import { requireStaffPage } from "@/lib/data/dal/session";
-import { getAiUsageToday } from "@/lib/data/dal/ai";
-import { isAiConfigured } from "@/lib/ai/gemini";
+import { getAiState, getAiUsageToday } from "@/lib/data/dal/ai";
 
 export const metadata: Metadata = {
   title: "Dashboard · Handly admin",
@@ -42,9 +41,9 @@ const kindIcon = {
 } as const;
 
 export default async function AdminDashboardPage() {
-  await requireStaffPage();
+  const actor = await requireStaffPage();
   const today = currentTime();
-  const aiEnabled = isAiConfigured();
+  const aiEnabled = (await getAiState(actor.organizationId)) === "on";
   const [adminStats, liveCounts, unansweredTickets, adminAnsweredTickets, recentActivity, aiUsage] =
     await Promise.all([
       getAdminStats(),

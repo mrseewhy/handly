@@ -16,8 +16,7 @@ import { SlaMeter } from "@/components/ui/sla";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/status-badges";
 import { TicketThread } from "@/components/tickets/ticket-thread";
 import { requireStaffPage } from "@/lib/data/dal/session";
-import { getLatestTriage } from "@/lib/data/dal/ai";
-import { isAiConfigured } from "@/lib/ai/gemini";
+import { getAiState, getLatestTriage } from "@/lib/data/dal/ai";
 import { AiTriageCard } from "@/components/admin/ai-triage-card";
 
 interface PageProps {
@@ -38,13 +37,13 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
   const ticket = await getTicket(decodeURIComponent(displayId));
   if (!ticket) notFound();
 
-  const [replies, agents, attachments, triage] = await Promise.all([
+  const [replies, agents, attachments, triage, ai] = await Promise.all([
     listTicketReplies(ticket.id),
     listAssignableStaff(),
     listTicketAttachments(ticket.id),
     getLatestTriage(actor.organizationId, ticket.id),
+    getAiState(actor.organizationId),
   ]);
-  const aiEnabled = isAiConfigured();
 
   return (
     <div className="space-y-6">
@@ -93,7 +92,7 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
               <AdminReplyForm
                 displayId={ticket.displayId}
                 creatorName={ticket.creatorName}
-                aiEnabled={aiEnabled}
+                aiEnabled={ai === "on"}
               />
             </CardContent>
           </Card>
@@ -105,7 +104,7 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
             ticketId={ticket.id}
             triage={triage}
             current={{ category: ticket.category, priority: ticket.priority }}
-            enabled={aiEnabled}
+            ai={ai}
           />
           <Card>
             <CardHeader>

@@ -1,33 +1,21 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { gotoReady, registerOrganization, ROOT_URL, signIn, stamp, submitSignUpForm, TENANT_URL, workspaceUrl } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  emailsTo,
+  gotoReady,
+  registerOrganization,
+  signIn,
+  stamp,
+  submitSignUpForm,
+  TENANT_URL,
+  waitForEmail,
+  workspaceUrl,
+  type OutboxEmail,
+} from "./helpers";
 
 /**
  * Emails and email confirmation. The e2e server uses the local "outbox"
  * sender (lib/email/send.ts); /api/dev/emails is the inbox these tests read.
  */
-
-interface OutboxEmail {
-  to: string;
-  tag: string;
-  subject: string;
-  text: string;
-}
-
-/** The newest email of `tag` sent to `to`, waiting for it to arrive. */
-async function waitForEmail(request: APIRequestContext, to: string, tag: string): Promise<OutboxEmail> {
-  let found: OutboxEmail | undefined;
-  await expect
-    .poll(
-      async () => {
-        const emails = (await (await request.get(`${ROOT_URL}/api/dev/emails?to=${encodeURIComponent(to)}`)).json()) as OutboxEmail[];
-        found = emails.find((e) => e.tag === tag);
-        return Boolean(found);
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
-  return found!;
-}
 
 /** The URL after "<label>: " in an email's text version. */
 function linkIn(email: OutboxEmail): string {
@@ -91,7 +79,7 @@ test.describe("email confirmation", () => {
 
     await expect
       .poll(async () => {
-        const emails = (await (await request.get(`${ROOT_URL}/api/dev/emails?to=${encodeURIComponent(email)}`)).json()) as OutboxEmail[];
+        const emails = await emailsTo(request, email);
         return emails.filter((e) => e.tag === "verify-email").length;
       })
       .toBe(2);

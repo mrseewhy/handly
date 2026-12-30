@@ -1,8 +1,8 @@
 import "server-only";
 
-import { AI_LIMIT_REACHED, getTicketForAi, reserveAiCall, saveSuggestion } from "@/lib/data/dal/ai";
+import { AI_LIMIT_REACHED, getAiState, getTicketForAi, reserveAiCall, saveSuggestion } from "@/lib/data/dal/ai";
 import { AiOutputError, runTriage } from "@/lib/ai/pipeline";
-import { AiUnavailableError, geminiGenerate, isAiConfigured } from "@/lib/ai/gemini";
+import { AiUnavailableError, geminiGenerate } from "@/lib/ai/gemini";
 
 /** A message safe to store and show an agent; no provider internals. */
 export function aiFailureMessage(error: unknown): string {
@@ -26,7 +26,7 @@ export async function triageTicket({
   organizationId: string;
   ticketId: string;
 }): Promise<void> {
-  if (!isAiConfigured()) return;
+  if ((await getAiState(organizationId)) !== "on") return;
   const ticket = await getTicketForAi(organizationId, ticketId);
   if (!ticket) return;
 

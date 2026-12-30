@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * Shared helpers for the E2E suite.
@@ -204,4 +204,37 @@ export async function submitSignUpForm(button: Locator) {
 export async function reloadReady(page: Page) {
   await page.reload();
   await waitForHydration(page);
+}
+
+/** An email in the test server's outbox (lib/email/send.ts). */
+export interface OutboxEmail {
+  to: string;
+  tag: string;
+  subject: string;
+  text: string;
+}
+
+/** Emails sent to `to`, newest first. */
+export async function emailsTo(request: APIRequestContext, to: string): Promise<OutboxEmail[]> {
+  return (await request.get(`${ROOT_URL}/api/dev/emails?to=${encodeURIComponent(to)}`)).json();
+}
+
+/** The newest email of `tag` sent to `to` that mentions `containing`, waiting for it to arrive. */
+export async function waitForEmail(
+  request: APIRequestContext,
+  to: string,
+  tag: string,
+  containing = "",
+): Promise<OutboxEmail> {
+  let found: OutboxEmail | undefined;
+  await expect
+    .poll(
+      async () => {
+        found = (await emailsTo(request, to)).find((e) => e.tag === tag && `${e.subject}\n${e.text}`.includes(containing));
+        return Boolean(found);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  return found!;
 }

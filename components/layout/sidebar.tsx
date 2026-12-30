@@ -12,6 +12,7 @@ import {
   MessageSquareText,
   ScrollText,
   Settings,
+  Sparkles,
   Ticket as TicketIcon,
   X,
 } from "lucide-react";
@@ -79,6 +80,7 @@ function useNavSections(
               { href: "/admin/admins", label: "Team", icon: LifeBuoy },
               { href: "/admin/users", label: "Users", icon: Settings },
               { href: "/admin/domain", label: "Custom domain", icon: Globe },
+              { href: "/admin/ai", label: "AI", icon: Sparkles },
               // Everyone's activity: owners and admins only.
               { href: "/admin/activity", label: "Workspace activity", icon: ScrollText },
             ]

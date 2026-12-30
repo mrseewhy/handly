@@ -50,6 +50,13 @@
       "when": 1798505626401,
       "tag": "0006_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798650614825,
+      "tag": "0007_workspace_ai_switch",
+      "breakpoints": true
     }
   ]
 }

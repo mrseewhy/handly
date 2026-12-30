@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/data/dal/session";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   AI_LIMIT_REACHED,
+  aiOffReason,
   decideSuggestion,
   findSimilarResolved,
   getPublicThread,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/data/dal/ai";
 import { runDraft } from "@/lib/ai/pipeline";
 import { aiFailureMessage, triageTicket } from "@/lib/ai/triage-job";
-import { geminiGenerate, isAiConfigured } from "@/lib/ai/gemini";
+import { geminiGenerate } from "@/lib/ai/gemini";
 import type { CheckedDraft, TriageSuggestion } from "@/lib/ai/guardrails";
 import { updateTicket, type ActionResult } from "@/lib/data/actions/tickets";
 
@@ -30,9 +31,8 @@ export async function rerunTriage(ticketId: string): Promise<ActionResult> {
   } catch {
     return { ok: false, error: "Only staff can run triage." };
   }
-  if (!isAiConfigured()) {
-    return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
-  }
+  const off = await aiOffReason(actor.organizationId);
+  if (off) return { ok: false, error: off };
   // Per workspace and ticket: HND-12 exists in every workspace.
   const limit = await rateLimit(`ai-triage:${actor.organizationId}:${ticketId}`, { limit: 5, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Try again in ${limit.retryAfter}s.` };
@@ -100,9 +100,8 @@ export async function draftReply(ticketId: string): Promise<ActionResult<DraftRe
   } catch {
     return { ok: false, error: "Only staff can draft replies." };
   }
-  if (!isAiConfigured()) {
-    return { ok: false, error: "AI features are off: GEMINI_API_KEY is not set." };
-  }
+  const off = await aiOffReason(actor.organizationId);
+  if (off) return { ok: false, error: off };
   const limit = await rateLimit(`ai-draft:${actor.id}`, { limit: 10, windowMs: 60_000 });
   if (!limit.ok) return { ok: false, error: `Too many drafts. Try again in ${limit.retryAfter}s.` };
 

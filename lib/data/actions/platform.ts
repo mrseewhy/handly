@@ -31,7 +31,7 @@ import type { ActionResult } from "@/lib/data/actions/tickets";
  * organisation or a staff account is written to platform_audit_log.
  *
  * Admins and managers both run organisations and messages; only admins
- * manage staff (lib/roles.ts).
+ * delete organisations and manage staff (lib/roles.ts).
  */
 
 const fail = (error: string): ActionResult<never> => ({ ok: false, error });
@@ -235,14 +235,14 @@ export async function restoreOrganization(organizationId: string): Promise<Actio
  * Deletes a suspended organisation and everything it owns (tickets, replies,
  * files, accounts, sessions, AI history) through the cascading foreign keys.
  * The audit entry keeps the slug, and the subdomain stays unavailable to new
- * sign-ups for 30 days.
+ * sign-ups for 30 days. Admins only: it cannot be undone.
  */
 export async function deleteOrganization(organizationId: string, typedSlug: string): Promise<ActionResult> {
   let actor;
   try {
-    actor = await requirePlatformStaff();
+    actor = await requirePlatformAdmin();
   } catch {
-    return fail("Only platform staff can delete organisations.");
+    return fail("Only platform admins can delete organisations.");
   }
 
   const org = await findOrganization(organizationId);

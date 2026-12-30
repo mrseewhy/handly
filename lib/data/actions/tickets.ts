@@ -34,7 +34,17 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "@/lib/ticket-config";
-import { isDoneStatus, resolvedAtFor, slaDeadlineFor } from "@/lib/ticket-rules";
+import { sendTicketEmails } from "@/lib/email/ticket-emails";
+import { rateLimit } from "@/lib/rate-limit";
+import {
+  CUSTOMER_REPLY_LIMIT,
+  isDoneStatus,
+  MESSAGE_MAX_LENGTH,
+  NEW_TICKET_LIMIT,
+  resolvedAtFor,
+  slaDeadlineFor,
+  SUBJECT_MAX_LENGTH,
+} from "@/lib/ticket-rules";
 
 /* ------------------------------------------------------------------ */
 /* Result type                                                         */
@@ -82,7 +92,9 @@ export async function createTicket(
 
   const fieldErrors: Record<string, string> = {};
   if (subject.length < 5) fieldErrors.subject = "Enter a subject of at least 5 characters.";
+  if (subject.length > SUBJECT_MAX_LENGTH) fieldErrors.subject = `Subjects are limited to ${SUBJECT_MAX_LENGTH} characters.`;
   if (description.length < 15) fieldErrors.description = "Add at least 15 characters of detail.";
+  if (description.length > MESSAGE_MAX_LENGTH) fieldErrors.description = "Descriptions are limited to 10,000 characters.";
   if (!TICKET_CATEGORIES.includes(input.category)) fieldErrors.category = "Choose a category.";
   if (!TICKET_PRIORITIES.includes(input.priority)) fieldErrors.priority = "Choose a priority.";
   if (Object.keys(fieldErrors).length > 0) {
@@ -93,6 +105,11 @@ export async function createTicket(
   const fileProblem = validateAttachmentSet(files);
   if (fileProblem) return fail(fileProblem);
 
+  const limit = await rateLimit(`create-ticket:${actor.id}`, NEW_TICKET_LIMIT);
+  if (!limit.ok) {
+    return fail(`You've opened a lot of tickets in the last hour. Try again in ${Math.ceil(limit.retryAfter / 60)} minute(s), or add to a ticket you already have.`);
+  }
+
   const now = new Date();
   const slaDeadline = slaDeadlineFor(now, input.priority);
   const preview = description.length > 80 ? `${description.slice(0, 80)}…` : description;
@@ -101,6 +118,7 @@ export async function createTicket(
 
   const organizationId = actor.organizationId;
   let displayId = "";
+  let staff: string[] = [];
 
   await db.transaction(async (tx) => {
     // Take this workspace's next number. The UPDATE locks the organisation
@@ -168,10 +186,11 @@ export async function createTicket(
     });
 
     // A new ticket needs a first response, so tell the people who can answer it.
+    staff = await staffIds(tx, organizationId);
     await notifyUsers(tx, {
       organizationId: actor.organizationId,
       actorId: actor.id,
-      userIds: await staffIds(actor.organizationId),
+      userIds: staff,
       ticketId: displayId,
       title: `New ${input.priority} ticket ${displayId}`,
       body: `${actor.name}: ${subject}`,
@@ -188,6 +207,16 @@ export async function createTicket(
   // Triage runs after the response is sent, so the customer never waits on the
   // model and a model failure can never fail ticket creation.
   after(() => triageTicket({ organizationId, ticketId: displayId }));
+  after(async () => {
+    const about = { organizationId, ticketId: displayId, subject };
+    await sendTicketEmails({ ...about, actorId: null, userIds: [actor.id], event: { type: "received" } });
+    await sendTicketEmails({
+      ...about,
+      actorId: actor.id,
+      userIds: staff,
+      event: { type: "new", customerName: actor.name, priority: input.priority, message: description },
+    });
+  });
 
   return { ok: true, data: { displayId } };
 }
@@ -221,36 +250,44 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
 
   // A reply with files but no text is legitimate ("here is the log").
   if (body.length < 1 && files.length === 0) return fail("Write a reply before sending.");
-  if (body.length > 10_000) return fail("Replies are limited to 10,000 characters.");
+  if (body.length > MESSAGE_MAX_LENGTH) return fail("Replies are limited to 10,000 characters.");
   if (input.internal && !isStaff) return fail("Only staff can post internal notes.");
   const fileProblem = validateAttachmentSet(files);
   if (fileProblem) return fail(fileProblem);
 
-  const [ticket] = await db
-    .select({
-      id: tickets.id,
-      subject: tickets.subject,
-      creatorId: tickets.creatorId,
-      assigneeId: tickets.assigneeId,
-      firstResponseAt: tickets.firstResponseAt,
-      status: tickets.status,
-    })
-    .from(tickets)
-    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
-    .limit(1);
-
-  if (!ticket) return fail("That ticket no longer exists.");
-  // Customers may only reply to their own ticket.
-  if (!isStaff && ticket.creatorId !== actor.id) {
-    return fail("You do not have access to that ticket.");
+  if (!isStaff) {
+    const limit = await rateLimit(`reply:${actor.id}`, CUSTOMER_REPLY_LIMIT);
+    if (!limit.ok) return fail(`Too many replies. Try again in ${Math.ceil(limit.retryAfter / 60)} minute(s).`);
   }
-  if (input.internal && !isStaff) return fail("Only staff can post internal notes.");
 
   const now = new Date();
   const kind = input.internal ? "internal_note" : isStaff ? "agent" : "customer";
   const replyId = randomUUID();
 
-  await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
+    // Locked until this reply commits. Status and first response below are
+    // worked out from what is read here, so a status change made at the same
+    // moment waits its turn instead of being overwritten.
+    const [ticket] = await tx
+      .select({
+        id: tickets.id,
+        subject: tickets.subject,
+        creatorId: tickets.creatorId,
+        assigneeId: tickets.assigneeId,
+        firstResponseAt: tickets.firstResponseAt,
+        status: tickets.status,
+      })
+      .from(tickets)
+      .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
+      .limit(1)
+      .for("update");
+
+    if (!ticket) return fail("That ticket no longer exists.");
+    // Customers may only reply to their own ticket.
+    if (!isStaff && ticket.creatorId !== actor.id) {
+      return fail("You do not have access to that ticket.");
+    }
+
     await tx.insert(ticketReplies).values({
       id: replyId,
       organizationId: actor.organizationId,
@@ -340,18 +377,37 @@ export async function replyToTicket(input: ReplyInput): Promise<ActionResult> {
 
     // A customer reply needs an answer: tell the assignee, or all staff when
     // nobody owns it yet so it cannot sit unnoticed.
+    const answerers = isStaff ? [] : ticket.assigneeId ? [ticket.assigneeId] : await staffIds(tx, actor.organizationId);
     if (!isStaff && !input.internal) {
       await notifyUsers(tx, {
         organizationId: actor.organizationId,
         actorId: actor.id,
-        userIds: ticket.assigneeId ? [ticket.assigneeId] : await staffIds(actor.organizationId),
+        userIds: answerers,
         ticketId: ticket.id,
         title: `Customer replied on ${ticket.id}`,
         body: `${actor.name} replied to the ticket.`,
         tone: "warning",
       });
     }
+
+    return { ok: true as const, ticket, answerers };
   });
+  if (!("ticket" in outcome)) return outcome;
+  const { ticket, answerers } = outcome;
+
+  // Internal notes are staff-only and are never emailed.
+  if (!input.internal) {
+    after(() =>
+      sendTicketEmails({
+        organizationId: actor.organizationId,
+        ticketId: ticket.id,
+        subject: ticket.subject,
+        actorId: actor.id,
+        userIds: isStaff ? [ticket.creatorId] : answerers,
+        event: { type: isStaff ? "agent_reply" : "customer_reply", authorName: actor.name, message: body },
+      }),
+    );
+  }
 
   await revalidateTenantPath(`/dashboard/tickets/${ticket.id}`);
   await revalidateTenantPath(`/admin/tickets/${ticket.id}`);
@@ -392,23 +448,6 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
     return fail("Unknown category.");
   }
 
-  const [ticket] = await db
-    .select({
-      id: tickets.id,
-      subject: tickets.subject,
-      status: tickets.status,
-      priority: tickets.priority,
-      category: tickets.category,
-      assigneeId: tickets.assigneeId,
-      creatorId: tickets.creatorId,
-      createdAt: tickets.createdAt,
-    })
-    .from(tickets)
-    .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
-    .limit(1);
-
-  if (!ticket) return fail("That ticket no longer exists.");
-
   // Only an active member of this workspace's team can own a ticket. Checked
   // here rather than left to the foreign key, which turns an unknown id into an
   // unhandled 500 and would accept a customer's id without complaint.
@@ -433,7 +472,26 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
   let statusChanged = false;
   let assigneeChanged = false;
 
-  await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
+    // Locked until this change commits, so changes and replies made at the
+    // same moment build on each other (see replyToTicket).
+    const [ticket] = await tx
+      .select({
+        id: tickets.id,
+        subject: tickets.subject,
+        status: tickets.status,
+        priority: tickets.priority,
+        category: tickets.category,
+        assigneeId: tickets.assigneeId,
+        creatorId: tickets.creatorId,
+        createdAt: tickets.createdAt,
+      })
+      .from(tickets)
+      .where(and(eq(tickets.organizationId, actor.organizationId), eq(tickets.id, input.displayId)))
+      .limit(1)
+      .for("update");
+    if (!ticket) return fail("That ticket no longer exists.");
+
     const patch: Partial<typeof tickets.$inferInsert> = { updatedAt: now };
 
     if (input.status && input.status !== ticket.status) {
@@ -460,7 +518,7 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
       events.push(input.assigneeId ? "Ticket assigned" : "Ticket unassigned");
     }
 
-    if (Object.keys(patch).length === 1) return; // nothing actually changed
+    if (Object.keys(patch).length === 1) return { ok: true as const, ticket }; // nothing actually changed
 
     await tx
       .update(tickets)
@@ -540,7 +598,27 @@ export async function updateTicket(input: UpdateTicketInput): Promise<ActionResu
         tone: "info",
       });
     }
+
+    return { ok: true as const, ticket };
   });
+  if (!("ticket" in outcome)) return outcome;
+  const { ticket } = outcome;
+
+  const about = {
+    organizationId: actor.organizationId,
+    ticketId: ticket.id,
+    subject: ticket.subject,
+    actorId: actor.id,
+  };
+  // Other status changes are in-app only: they rarely need the customer to act.
+  const done = statusChanged && (input.status === "resolved" || input.status === "closed") ? input.status : null;
+  const assignee = assigneeChanged ? input.assigneeId : null;
+  if (done) {
+    after(() => sendTicketEmails({ ...about, userIds: [ticket.creatorId], event: { type: done, authorName: actor.name } }));
+  }
+  if (assignee) {
+    after(() => sendTicketEmails({ ...about, userIds: [assignee], event: { type: "assigned", authorName: actor.name } }));
+  }
 
   await revalidateTenantPath(`/admin/tickets/${ticket.id}`);
   await revalidateTenantPath("/admin/tickets");

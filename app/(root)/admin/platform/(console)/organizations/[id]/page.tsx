@@ -4,16 +4,18 @@ import { PageHeader } from "@/components/ui/page-header";
 import { AuditDescription } from "@/components/platform/audit-description";
 import { OrganizationActions } from "@/components/platform/organization-actions";
 import { OrganizationStatusBadge } from "@/components/platform/status-badge";
-import { getOrganization } from "@/lib/data/dal/platform";
+import { getOrganization, requirePlatformStaffPage } from "@/lib/data/dal/platform";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { canDeleteOrganizations } from "@/lib/roles";
 import { PLATFORM_ORGANIZATIONS } from "@/lib/platform-paths";
 import { getRootDomain, tenantOrigin } from "@/lib/tenant-host";
 
 /**
  * One organisation: counts, suspension state and history, with suspend,
- * restore and delete. Counts only: platform staff do not read tickets.
+ * restore and (admins only) delete. Counts only: platform staff do not read tickets.
  */
 export default async function PlatformOrganizationPage({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await requirePlatformStaffPage();
   const { id } = await params;
   const org = await getOrganization(id);
   if (!org) notFound();
@@ -65,7 +67,7 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
             </CardContent>
           </Card>
 
-          <OrganizationActions organization={org} />
+          <OrganizationActions organization={org} canDelete={canDeleteOrganizations(actor.role)} />
         </div>
 
         <Card>

@@ -101,7 +101,11 @@ Never set `DISABLE_RATE_LIMIT` in production. At startup the app logs a
 - [ ] Invite yourself as an agent: the email arrives, and its link signs you in.
 - [ ] Sign up as a customer on the workspace: the confirmation email arrives;
       after confirming, open a ticket.
+- [ ] Open a ticket as the customer and reply to it as an agent: the customer is
+      emailed the receipt and the reply, and you are emailed the new ticket.
 - [ ] Request a password reset: the email arrives with a link on the workspace.
+- [ ] Have a lawyer read `/privacy` and `/terms`. They describe what the app does,
+      but they are drafts: they name no legal entity or governing law.
 - [ ] In the console, suspend and restore the test organisation; delete it
       when done.
 

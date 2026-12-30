@@ -17,9 +17,11 @@ import { isStaff, normaliseRole, STAFF_ROLES } from "@/lib/roles";
  * to (the customer layout redirects staff to `/admin`).
  */
 
-interface NotifyTx {
-  insert: typeof db.insert;
-}
+/**
+ * The caller's transaction. Lookups use it too: taking a second pooled
+ * connection while holding a row lock could leave every connection waiting.
+ */
+type NotifyTx = Pick<typeof db, "insert" | "select">;
 
 export interface NotifyArgs {
   /** The workspace the event happened in; recipients outside it are ignored. */
@@ -52,7 +54,7 @@ export async function notifyUsers(
   if (recipients.length === 0) return;
 
   // One query to learn who is staff, so links point somewhere reachable.
-  const rows = await db
+  const rows = await tx
     .select({ id: user.id, role: user.role })
     .from(user)
     .where(and(eq(user.organizationId, args.organizationId), inArray(user.id, recipients)));
@@ -77,8 +79,8 @@ export async function notifyUsers(
 }
 
 /** Ids of the workspace's active staff, for broadcasts like "a new ticket arrived". */
-export async function staffIds(organizationId: string): Promise<string[]> {
-  const rows = await db
+export async function staffIds(tx: Pick<typeof db, "select">, organizationId: string): Promise<string[]> {
+  const rows = await tx
     .select({ id: user.id })
     .from(user)
     .where(

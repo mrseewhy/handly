@@ -70,6 +70,8 @@ export const organizations = pgTable("organizations", {
    * whose row lock serialises numbering per workspace without blocking others.
    */
   nextTicketNumber: integer("next_ticket_number").notNull().default(1),
+  /** The workspace's own AI switch (/admin/ai). Off: no ticket text goes to the model. */
+  aiEnabled: boolean("ai_enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
