@@ -24,7 +24,12 @@ Pure logic, no database, no session.
 | `tests/ai-usage.test.ts` | `AI_DAILY_LIMIT` parsing and the UTC day boundary |
 | `tests/turnstile.test.ts` | Turnstile verification against a fake siteverify: token checks, wrong action or host refused, fails closed, test keys outside production only, config fallbacks |
 | `tests/env-check.test.ts` | Production configuration check: complete config passes, each missing or unsafe setting is named |
-| `tests/email.test.ts` | Invitation, reset and confirmation emails (content, links, HTML escaping); which sender is used |
+| `tests/email.test.ts` | Invitation, reset, confirmation and ticket emails (content, links, HTML escaping); which sender is used; the log sender never prints a body; Resend retries without sending twice |
+| `tests/auth-allowlist.test.ts` | Only emailed links and the handoff are served under `/api/auth`; endpoints wrapped by server actions, other methods and look-alike paths are refused |
+| `tests/direct-url.test.ts` | Migrations get a direct database URL: Neon's pooler suffix removed, `DATABASE_URL_UNPOOLED` preferred |
+| `tests/format.test.ts` | Relative times, SLA time left, day groups, SLA percentage |
+| `tests/ai-state.test.ts` | AI is on only when the server has a key and the workspace allows it |
+| `tests/ai-prompts.test.ts` | Prompts name the workspace, sign drafts as its team, and a workspace name cannot break out of its sentence |
 | `tests/onboarding.test.ts` | Sign-up validation and subdomain suggestions; invitation rules, token hashing and expiry; handoff token format and URL |
 | `tests/platform-rules.test.ts` | Suspension reasons; deletion needs a suspended organisation and the subdomain typed; platform roles; staff invites; no self-changes and always one active admin; the console's paths and the old `/platform` redirect |
 | `tests/domains.test.ts` | Custom domain validation (subdomains only, not under Handly's domain), CNAME verification with a fake resolver, the CNAME target and dev ports |
@@ -55,6 +60,9 @@ workspace, one workspace per hostname, check transitions, removal).
 `tests/integration/ai-isolation.test.ts` runs the real similar-ticket search for
 reply drafts across two workspaces with colliding ticket ids; `ai-usage.test.ts`
 checks the per-workspace daily allowance.
+`production.test.ts` covers the shared rate limiter and the daily maintenance job
+(domain re-checks with a fake resolver, clean-up of expired rows).
+`database.test.ts` covers the rest of the list below.
 
 Protects: ticket numbers starting at HND-1 per workspace and never repeating;
 composite foreign keys refusing cross-workspace assignees, creators, replies,
@@ -83,6 +91,8 @@ e2e/onboarding.spec.ts   register an organisation and land signed in; taken/rese
 e2e/platform.spec.ts     console access (anonymous, the old /platform redirect, workspace accounts, platform staff on a workspace); organisations list; suspend → restore → delete with the slug held; contact messages; managers can't reach Staff or Platform activity and have My activity; an admin invites a manager who sets a password, signs in, and is signed out when suspended
 e2e/bot-protection.spec.ts  both sign-up forms carry a Turnstile token before they can be submitted (test keys)
 e2e/email.spec.ts        customers confirm their email before opening tickets; resend; emailed invitations; emailed password resets
+e2e/ticket-updates.spec.ts  ticket emails to the customer and to staff; a reply sent during a status change does not undo it
+e2e/site-pages.spec.ts   privacy and terms links; 404 pages; robots.txt and sitemap; only owners and admins reach the AI setting
 e2e/custom-domains.spec.ts  add → verify → served and signed in on the custom domain → subdomain redirects → remove and fall back; hostname taken by another workspace; agents cannot manage it
 ```
 
@@ -103,7 +113,7 @@ under load that window is long. `components/hydration-marker.tsx` sets
 `<html data-hydrated="true">` once React runs; use `gotoReady(page, url)` (or
 `waitForHydration(page)`) from `e2e/helpers.ts` before filling any form.
 
-### Two things to know before adding tests
+### Before adding tests
 
 - **`DISABLE_RATE_LIMIT=1` is set for the suite.** Tests sign in many times from
   one IP; the limiter is correct but would fail the run for the wrong reason.
@@ -125,17 +135,16 @@ curl -s -o /dev/null -w "%{http_code}\n" localhost:3000/t/acme/sign-in          
 ## What is still not covered
 
 - **Real email, Turnstile and AI calls** are not exercised in CI: email goes to
-  the outbox, Turnstile uses Cloudflare's always-pass test keys, and AI is off
+  the outbox (read through `/api/dev/emails`, see below), Turnstile uses Cloudflare's always-pass test keys, and AI is off
   without `GEMINI_API_KEY`.
 - **No visual regression testing.** Layout changes are not pixel-checked.
-- **Real email delivery** is not tested: the e2e suite uses the local outbox
-  sender and reads messages from `/api/dev/emails` (see below).
+- **Accessibility scans and component tests**: see [`design/test-plan.md`](../design/test-plan.md).
 
 ## Emails in development and tests
 
 With `EMAIL_DRIVER` unset outside production, emails go to an in-memory outbox:
-open `http://localhost:3000/dev/mail` to read invitations, password resets and
-email confirmations, with working links. The e2e suite reads the same outbox
+open `http://localhost:3000/dev/mail` to read ticket updates, invitations,
+password resets and email confirmations, with working links. The e2e suite reads the same outbox
 through `GET /api/dev/emails?to=<address>` (`e2e/email.spec.ts`). Both are
 404 in production. Reset tokens are single-use and expire after one hour;
 confirmation links after 24 hours.
@@ -152,7 +161,7 @@ with no secrets:
 | End-to-end tests | the full Playwright suite against a Postgres 18 service; on failure the report and traces are uploaded as the `playwright-report` artifact |
 
 The Postgres service has no TLS, so its URL carries `sslmode=disable`;
-`lib/db/sslFor()` honours that everywhere the app, scripts and tests connect.
+`sslFor()` (`lib/db/ssl.ts`) honours that everywhere the app, scripts and tests connect.
 To reproduce CI locally, point `DATABASE_URL` at any plain Postgres with
 `?sslmode=disable` and run the same commands.
 

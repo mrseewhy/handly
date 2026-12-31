@@ -1,5 +1,42 @@
 # Handly — project review (19 Dec 2026)
 
+> **This is a snapshot from 19 December 2026.** The findings below describe the
+> code as it was then. The table is the current state; where the two disagree,
+> the table is right.
+
+## Status on 31 December 2026
+
+| Finding | Now |
+|---|---|
+| 1.1 Vulnerable Next.js and better-auth | **Fixed:** Next 16.5.3, better-auth 1.7.31. Still open: no Dependabot or audit step in CI |
+| 1.2 Auth endpoints bypass the app's guards | **Fixed:** `lib/auth/http-allowlist.ts` |
+| 1.3 Database TLS not verified | **Fixed:** `lib/db/ssl.ts` |
+| 1.4 Secrets in the logs | **Fixed:** the log sender never prints a body, and startup logs name missing configuration |
+| 1.5 No security headers | **Fixed** in `next.config.ts`. Still open: a `script-src` policy, which needs nonces |
+| 2.1 No ticket emails | **Fixed:** customers and staff are emailed after the change commits. Still open: preferences and unsubscribe, SLA warnings, a retrying outbox, inbound email |
+| 2.2 In-memory rate limits | **Fixed:** counted in Postgres. Still open: `clientKey()` trusts the left-most `X-Forwarded-For` value, which is only safe where the host overwrites that header |
+| 2.3 Platform console protection | **Partly:** only admins can delete organisations. Still open: two-factor sign-in, shorter staff sessions, soft delete, support tools |
+| 2.4 Attachments in Postgres | **Open**, and more pressing: Vercel refuses request bodies over 4.5 MB by default, below the app's own 10 MB per file |
+| 2.5 No error, 404 or loading pages | **Fixed:** error and 404 pages, and skeletons on the ticket lists (ticket pages can't have one: it would turn their 404 into a 200) |
+| 2.6 Agent queue basics | **Open.** The lists have a search box and status chips, but both only look at the 20 tickets on the current page |
+| 2.7 SLA model | **Open** |
+| 3.1 Lost updates | **Fixed:** the ticket row is locked in replies and updates |
+| 3.2 No cap on ticket size | **Fixed** in the forms and actions (200 and 10,000 characters). No database constraint |
+| 3.3 One customer can use up the AI allowance | **Fixed:** 10 tickets an hour and 30 replies per 10 minutes per person |
+| 3.5 Data never cleaned up | **Partly:** a daily job deletes expired counters, tokens and old invitations. Notifications, activity and contact messages are kept |
+| 3.7 Connection budget | **Partly:** a pooled `DATABASE_URL` works, and migrations bypass the pooler. `max` is still 10 per instance |
+| 3.4, 3.6, 3.8, 3.9, 3.10 | **Open.** For 3.9, startup logs and `/api/health` now report `DISABLE_RATE_LIMIT` in production |
+| 4 Privacy, terms, AI opt-out | **Fixed:** `/privacy`, `/terms`, and an AI switch per workspace. The privacy page says names stay on tickets after an account is deleted |
+| 4 Data export, billing, workspace self-service | **Open.** Every workspace is on the Free plan; the paid plans are shown but can't be chosen |
+| 5 Operations | **Mostly:** `/api/health`, `vercel.json`, migrations on deploy, and the deploy guides exist. Still open: error tracking, a job runner |
+| 6 Code quality | **Open** |
+| 7 Stale docs and comments | **Fixed**, except the roadmap references in `lib/db/schema.ts` and a TLS comment in `lib/db/index.ts` |
+| 8 Clean up | `.claude/` is ignored by git and ESLint. The rest is open |
+
+---
+
+## The review
+
 Scope: the whole repository on `feat/people-search` at `69a7e43` (311 tracked
 files, ~27k lines of TS/TSX). I read the routing, auth, tenancy, schema, every
 server action and DAL module that writes or authorizes, the attachment and
