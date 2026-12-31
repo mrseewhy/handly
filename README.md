@@ -2,113 +2,120 @@
 
 [![CI](https://github.com/mrseewhy/handly/actions/workflows/ci.yml/badge.svg)](https://github.com/mrseewhy/handly/actions/workflows/ci.yml)
 
-A multi-tenant customer support desk, live at [handly.com.ng](https://handly.com.ng).
-Each company gets a workspace at its own address, where customers open tickets
-and staff work a queue with assignment, SLA tracking, internal notes,
-attachments, in-app and email notifications and an activity log. Optional AI
-(Gemini) suggests triage and drafts replies for an agent to review; it never
-changes a ticket on its own, and each workspace can switch it off.
+Handly is a help desk for companies. Each company gets a workspace at its own
+address, where customers open tickets and the team answers them on time.
 
-## Stack
+**Live at [handly.com.ng](https://handly.com.ng)** ·
+[Features](https://handly.com.ng/features) ·
+[Pricing](https://handly.com.ng/pricing) ·
+[Create a workspace](https://handly.com.ng/register)
 
-- Next.js 16 (App Router, server actions, `proxy.ts`) and React 19
-- Postgres via Drizzle ORM; attachments stored as `bytea`
-- Better Auth (email + password), one instance per workspace
-- Resend for email, Cloudflare Turnstile on sign-up
-- Tailwind CSS 4
-- Hosted on Vercel, with Neon Postgres and Cloudflare DNS
+## What it does
 
-## Getting started
+- **A workspace per company**, at `company.handly.com.ng` or on the company's own
+  domain. Accounts, tickets and files are kept apart in every query, and the
+  database itself refuses references between workspaces.
+- **Tickets** with priorities, categories, assignment, attachments, internal
+  notes and SLA timers.
+- **Email and in-app notifications** for new tickets, replies, assignments and
+  resolved tickets.
+- **AI that only suggests** (Google Gemini): triage for new tickets, and reply
+  drafts based on the workspace's own resolved tickets. An agent approves
+  everything, and each workspace can switch it off.
+- **Roles**: owner, admin, agent and customer. Staff join by invitation;
+  customers sign up and confirm their email.
+- **An activity log** of who changed what.
+- **A platform console** where Handly's own staff manage organisations and
+  contact messages. It cannot open a workspace's tickets.
+
+## How it runs
+
+| | |
+|---|---|
+| App | Next.js 16 (App Router, server actions) and React 19, on Vercel |
+| Database | Postgres on Neon, through Drizzle ORM; also stores attachments |
+| Sign-in | Better Auth (email and password), one instance per workspace |
+| Email | Resend |
+| Bot protection | Cloudflare Turnstile on sign-up |
+| Styling | Tailwind CSS 4 |
+
+Every pull request runs type checks, lint, unit tests, a build, database tests
+and browser tests. Merging to `main` deploys to production, and migrations run
+as part of that deploy. A daily job re-checks custom domains and clears expired
+data, and `/api/health` reports whether the database and configuration are sound.
+
+Setup, environment variables and known limits are in
+[docs/go-live.md](docs/go-live.md).
+
+## Documentation
+
+| | |
+|---|---|
+| [Production](docs/go-live.md) | the live deployment: domain, database, email, checks, known limits |
+| [Self-hosting](docs/deploy-quickstart.md) | running Handly on your own server ([detailed guide](docs/deploy.md)) |
+| [Architecture](docs/multi-tenancy.md) | workspaces, sign-in, roles, custom domains, and the reasons behind them |
+| [AI](docs/ai.md) | triage, drafts, privacy rules and limits ([evaluation](evaluation/README.md)) |
+| [Testing](docs/testing.md) | the test layers and CI |
+| [Project review](docs/project-review.md) | known gaps: what is fixed and what is open |
+| [Design system](designsystem.md) | colour, type, components and tone ([open UI work](design)) |
+
+## Development
+
+You need Node.js 22 and a Postgres 15+ database used only for development.
 
 ```bash
 cp .env.example .env      # set DATABASE_URL and BETTER_AUTH_SECRET
 npm install
-npm run db:migrate        # apply drizzle/ migrations
-npm run db:seed           # demo users and tickets
-npm run dev               # http://localhost:3000
+npm run db:migrate
+npm run db:seed           # development only: replaces all data with sample data
+npm run dev
 ```
 
-Handly is multi-tenant: the root domain serves marketing and organisation
-sign-up (`/register`), and each organisation has its own subdomain. Locally that is `http://acme.localhost:3000` (browsers
-resolve `*.localhost` without a hosts-file change). The seed creates two
-workspaces, `acme` and `globex`, each with an owner, an agent and customers, and
-prints their sign-ins; `http://initech.localhost:3000` shows a suspended
-workspace. Roles are owner, admin, agent and customer (`lib/roles.ts`).
+> **Never run `db:seed` against production.** It deletes every account and
+> organisation, platform staff included.
 
-Emails (ticket updates, invitations, password resets, email confirmations) are
-not sent anywhere locally: read them at `http://localhost:3000/dev/mail`. Customers
-confirm their email before they can open tickets.
+| Address | What it is |
+|---|---|
+| `http://localhost:3000` | main site and organisation sign-up |
+| `http://acme.localhost:3000` | a sample workspace (`globex` is another) |
+| `http://localhost:3000/admin/platform` | platform console |
+| `http://localhost:3000/dev/mail` | every email the app would have sent |
 
-Production runs on Vercel: [`docs/go-live.md`](docs/go-live.md) covers the
-domain, database, environment variables, Turnstile, email, verification and
-known limits. To run Handly on your own server instead, see
-[`docs/deploy-quickstart.md`](docs/deploy-quickstart.md) and
-[`docs/deploy.md`](docs/deploy.md).
+Browsers resolve `*.localhost` by themselves, and the seed prints the sign-ins.
+Set `GEMINI_API_KEY` to work on the AI features; everything else runs without it.
 
-Owners and admins can add a custom domain (e.g. `support.acme.com`) under
-Custom domain in the staff area; locally, try `desk.acmecorp.localhost`, which
-browsers resolve to this machine.
-
-The platform console is at `http://localhost:3000/admin/platform`. Its staff
-are admins, who also manage staff and delete organisations, and managers, who
-suspend and restore organisations and handle contact messages. The seed creates `platform@handly.app` (admin) and
-`manager@handly.app` (manager). Create the first real admin with
-`npm run platform:create-admin -- --email you@example.com --name "Your Name"`;
-after that, admins invite everyone else from the console's Staff page.
-`npm run db:seed` resets every account, platform staff included. See [docs/multi-tenancy.md](docs/multi-tenancy.md).
-
-`GEMINI_API_KEY` is optional; without it the AI features are off. With it, owners
-and admins can still switch AI off for their workspace at `/admin/ai`.
-
-`drizzle/0000_baseline.sql` replaced the pre-multi-tenancy migrations, so it
-only applies to an empty database. A database created before it must be reset
-(drop the `public`, `auth` and `drizzle` schemas), then migrated and seeded.
-
-## Layout
-
-```
-proxy.ts          host routing: root domain as is, <slug>.<root> rewritten to /t/<slug>
-app/              routes: (root) marketing, sign-up, workspace finder, platform console;
-                  t/[tenant]: auth, (dashboard) customers, (admin) staff; api: auth, attachments, health, cron
-components/       UI
-lib/data/dal/     reads; every function checks the session and role (requireActor / requireStaff / requirePeopleManager)
-lib/data/actions/ server actions (writes)
-lib/ai/           triage + reply drafts: prompts, schemas, guardrails, Gemini client
-lib/auth/         Better Auth per workspace, the scoped adapter, the HTTP allowlist
-lib/email/        senders (outbox, resend, log) and templates
-lib/domains/      custom domains
-lib/db/           Drizzle schema and client
-drizzle/          SQL migrations
-evaluation/       offline AI evaluation (recorded model answers)
-tests/, e2e/      unit, database and Playwright tests
-```
-
-`proxy.ts` only checks that a session cookie exists; real authorization always
-happens in the DAL.
-
-## Scripts
+### Commands
 
 | Command | |
 |---|---|
 | `npm run dev` / `build` / `start` | Next.js |
 | `npm run typecheck`, `npm run lint` | static checks |
 | `npm test` | unit tests (no database) |
-| `npm run test:db` | database integration tests (rolled back) |
-| `npm run test:e2e` | Playwright, against a throwaway `<db>_e2e` database |
+| `npm run test:db` | database tests (rolled back) |
+| `npm run test:e2e` | browser tests, on a throwaway `<db>_e2e` database |
 | `npm run eval:replay` | score recorded AI answers offline |
 | `npm run db:generate` / `db:migrate` / `db:studio` | Drizzle |
-| `npm run db:seed` | reset to demo data (never in production) |
 | `npm run platform:create-admin` | create the first platform admin |
 | `npm run vercel-build` | what Vercel runs: production migrations, then the build |
 
-## Docs
+### Code layout
 
-| | |
-|---|---|
-| [docs/go-live.md](docs/go-live.md) | production on Vercel, and its known limits |
-| [docs/deploy-quickstart.md](docs/deploy-quickstart.md), [docs/deploy.md](docs/deploy.md) | running it on your own server |
-| [docs/multi-tenancy.md](docs/multi-tenancy.md) | how workspaces, auth, roles and domains work, and why |
-| [docs/ai.md](docs/ai.md), [evaluation/README.md](evaluation/README.md) | AI features and how they are evaluated |
-| [docs/testing.md](docs/testing.md) | tests and CI |
-| [docs/project-review.md](docs/project-review.md) | the December 2026 review, with what is fixed and what is open |
-| [designsystem.md](designsystem.md), [design/](design) | design system, open UI test and performance work |
+```
+proxy.ts          host routing: the main site as is, <slug>.<root> rewritten to /t/<slug>
+app/(root)/       main site, organisation sign-up, workspace finder, platform console
+app/t/[tenant]/   a workspace: sign-in, (dashboard) for customers, (admin) for staff
+app/api/          auth links, attachments, health check, daily job
+components/       UI
+lib/data/dal/     reads; checks the session and role
+lib/data/actions/ writes (server actions); checks the session and role
+lib/auth/         sign-in per workspace
+lib/ai/           triage and reply drafts
+lib/email/        senders and templates
+lib/domains/      custom domains
+lib/db/, drizzle/ schema, client and migrations
+evaluation/       offline AI evaluation
+tests/, e2e/      unit, database and browser tests
+```
+
+`proxy.ts` only checks that a session cookie exists. Real authorization always
+happens in `lib/data`.
