@@ -1,22 +1,24 @@
 # Going live
 
-The checklist for putting Handly on a real domain. Everything in the app is
-built; what remains is accounts and configuration. Steps are in order.
+How Handly's production deployment is set up, and the checklist for doing it
+again on another domain. Steps are in order.
 
-Assumes Vercel, where the project is already connected. Other hosts work too:
-see "Other hosts" at the end.
+**Production is live at `handly.com.ng`**: Vercel hosts the app, Neon the
+database, Cloudflare the DNS. The examples use `handly.com`; read your own
+domain. To run Handly on your own server instead, see
+[deploy-quickstart.md](deploy-quickstart.md).
 
 ## 1. Domain
 
 - [ ] Buy the domain (any registrar). Examples below use `handly.com`.
 - [ ] In Vercel → Project → Settings → Domains, add `handly.com` and
       `*.handly.com`. The wildcard is what gives every workspace its
-      subdomain; Vercel requires its nameservers for wildcards, so move the
-      domain's nameservers to Vercel when asked. Vercel then issues the
-      certificates.
+      subdomain. Create the DNS records Vercel shows, or move the nameservers
+      to Vercel; Vercel then issues the certificates. Production keeps its
+      DNS at Cloudflare.
 - [ ] Optional: add `www.handly.com`; the app redirects it to `handly.com`.
 - [ ] Custom domains for workspaces (`support.acme.com`): add a DNS record
-      `custom.handly.com` → `cname.vercel-dns.com`. Workspaces point their
+      `custom.handly.com` → the CNAME target Vercel shows for the project. Workspaces point their
       CNAME at `custom.handly.com` (or set `CUSTOM_DOMAIN_TARGET`). Each
       verified custom domain must also be added to the Vercel project so it
       gets a certificate; until that is automated through Vercel's domains
@@ -62,7 +64,10 @@ previous deployment live.
 | `RESEND_API_KEY`, `EMAIL_FROM` | from step 5, e.g. `Handly <support@handly.com>` |
 | `CRON_SECRET` | `openssl rand -hex 32` |
 | `GEMINI_API_KEY` | optional: AI triage and drafts |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | optional: override the default models |
 | `AI_DAILY_LIMIT` | optional, default 200 calls per workspace per day |
+| `CUSTOM_DOMAIN_TARGET` | optional, default `custom.<ROOT_DOMAIN>` |
+| `DATABASE_URL_UNPOOLED` | only with a pooler other than Neon's (step 2) |
 
 Never set `DISABLE_RATE_LIMIT` in production. At startup the app logs a
 `[config]` line for anything missing (`instrumentation.ts`).
@@ -80,7 +85,7 @@ Never set `DISABLE_RATE_LIMIT` in production. At startup the app logs a
 ## 5. Email (Resend)
 
 - [ ] Create a Resend account and add the domain (Resend → Domains). Add the
-      DNS records it shows (SPF, DKIM) in Vercel's DNS, and wait for
+      DNS records it shows (SPF, DKIM) at your DNS host, and wait for
       "Verified".
 - [ ] Create an API key with sending access → `RESEND_API_KEY`.
 - [ ] `EMAIL_FROM` must use the verified domain.
@@ -95,7 +100,7 @@ Never set `DISABLE_RATE_LIMIT` in production. At startup the app logs a
       `DATABASE_URL`:
       `npm run platform:create-admin -- --email you@handly.com --name "Your Name"`
       (prints a generated password once, or reads `PLATFORM_ADMIN_PASSWORD`).
-- [ ] Sign in at `https://handly.com/platform/sign-in`.
+- [ ] Sign in at `https://handly.com/admin/platform/sign-in`.
 - [ ] Register a test organisation at `https://handly.com/register`: Turnstile
       appears, you land signed in on `https://<slug>.handly.com/admin`.
 - [ ] Invite yourself as an agent: the email arrives, and its link signs you in.
@@ -120,7 +125,25 @@ expired rate-limit counters, sign-in tokens and long-expired invitations.
 - [ ] Vercel → Settings → Cron Jobs shows the job after the first production
       deploy. The free plan runs crons once a day, which this needs.
 
+## Known limits
+
+- **Uploads over about 4.5 MB fail on Vercel by default.** The app allows 10 MB
+  per file and 20 MB per message, but Vercel Functions refuse request bodies
+  over 4.5 MB (20 MiB is an opt-in beta). Raise the limit there, or move files
+  to object storage with direct uploads ([review](project-review.md) item 2.4).
+- **Custom domains need a manual step:** each one is added to the Vercel
+  project and to the Turnstile widget by hand.
+- **No error tracking:** errors only reach the Vercel logs.
+- **No two-factor sign-in** for the platform console. Use a long, unique
+  password and keep the staff list short.
+
+The rest of the open work is in [project-review.md](project-review.md).
+
 ## Other hosts
+
+[deploy-quickstart.md](deploy-quickstart.md) and [deploy.md](deploy.md) cover one
+server with Caddy. On any host:
+
 
 - Run `MIGRATE_ON_BUILD=1 npm run vercel-build` (or `npm run db:migrate`
   before `npm run build`) on deploy.

@@ -1,7 +1,8 @@
-# Going live: detailed guide
+# Running Handly on your own server: detailed guide
 
-How to run Handly in production on your own domain: what to choose, why, every
-setting, and how to operate it afterwards. For the short version, see
+**Production runs on Vercel**: see [go-live.md](go-live.md). This guide is the
+alternative: Handly on one server of your own, with every setting and how to
+operate it afterwards. For the short version, see
 [deploy-quickstart.md](deploy-quickstart.md). `yourdomain.com` stands for your domain
 throughout.
 
@@ -41,39 +42,38 @@ So the hosting has to:
   and customers' custom domains.
 - accept request bodies of **at least 21 MB**. Attachments (up to 20 MB per
   message) go through server actions (`next.config.ts`).
-- run the app as a long-lived process if possible. Rate limits and the
-  custom-domain cache live in memory (`lib/rate-limit.ts`,
-  `lib/domains/lookup.ts`), so they're only accurate with one process.
+- call `/api/cron/maintenance` once a day (§9).
+
+Rate limits are counted in Postgres (`lib/rate-limit-store.ts`), so they hold
+across any number of processes. Only short-lived caches are kept in memory
+(`lib/domains/lookup.ts`).
 
 Other pieces: a Postgres database, an email provider (Resend), Cloudflare
 Turnstile, and optionally a Gemini API key.
 
 ## 2. Choosing where to host
 
-**Recommended: one VPS with Caddy in front.** It meets every requirement
-above today, with no code changes:
+Handly runs on Vercel in production. **To host it yourself, use one VPS with
+Caddy in front.** It meets every requirement above with no code changes:
 
 - Caddy's **on-demand TLS** issues a certificate the first time an address is
   visited, after checking with the app. The app has a ready-made endpoint for
   that check: `GET /api/domains/tls-check`. It approves only your domain, existing
   workspaces and active custom domains.
-- One Node process, so the in-memory rate limits mean what they say.
 - No body-size limit in front of the app.
 - Cost: one small server plus Neon's free or entry tier.
 
 The cost is that you run a server: OS updates, restarts, and a moment of
 downtime on each deploy (§12).
 
-**Why not Vercel (yet)?** It works for the marketing site and subdomains, but
-today it falls short in three places:
-1. Vercel functions cap request bodies at about 4.5 MB, so attachments
-   above that fail. That needs direct-to-storage uploads first (review item 2.4).
-2. Custom domains must be registered through Vercel's domains API. Handly
-   doesn't call it yet, and `/api/domains/tls-check` is Caddy-specific.
-3. Many short-lived instances make the in-memory rate limits per-instance.
-   That needs a shared store such as Upstash first (review item 2.2).
-
-Revisit once those three are done. Until then, use the VPS.
+**Compared with Vercel:** Vercel needs no server upkeep and deploys without
+downtime. A VPS does better in two places:
+1. Vercel Functions cap request bodies at 4.5 MB by default, so larger
+   attachments fail there until the limit is raised or uploads go straight to
+   storage (review item 2.4).
+2. On Vercel each custom domain is added to the project by hand, because Handly
+   doesn't call Vercel's domains API yet. Caddy issues those certificates by
+   itself.
 
 **Server size:** 2 vCPU and 4 GB RAM. `next build` needs well over 1 GB, and
 attachments are held in memory while uploading. Ubuntu 24.04 LTS. Any
@@ -129,8 +129,8 @@ every update (§12).
 ### Email: Resend (required)
 Without it, production sends nothing. The default `log` driver only writes a
 one-line notice, never the email (`lib/email/send.ts`). That means no password
-resets, no email confirmation (customers can't open tickets without it) and no
-invitations by email.
+resets, no email confirmation (customers can't open tickets without it), no
+invitations by email and no ticket updates.
 
 1. In Resend, **Domains → Add domain**: `yourdomain.com`. You can also use a
    subdomain such as `mail.yourdomain.com` to keep email reputation separate.
@@ -157,8 +157,8 @@ Production **refuses** customer and organisation sign-up without real keys
 
 ### AI: Gemini (optional)
 Set `GEMINI_API_KEY` to turn on triage and reply drafts. Leave it unset to keep
-AI off. Ticket text is sent to Google when it's on, so say so in your privacy
-policy (§11). `AI_DAILY_LIMIT` caps calls per workspace per UTC day (default 200).
+AI off. Ticket text is sent to Google when it's on; the privacy page says so, and
+owners and admins can switch AI off for their workspace at `/admin/ai`. `AI_DAILY_LIMIT` caps calls per workspace per UTC day (default 200).
 
 ## 6. Server setup
 
@@ -215,6 +215,7 @@ Create `/home/handly/app/.env` (owned by `handly`, `chmod 600`). `next start`,
 | `EMAIL_FROM` | **yes** | `"Handly <hello@yourdomain.com>"` on the verified domain |
 | `TURNSTILE_SITE_KEY` | **yes** | from Cloudflare |
 | `TURNSTILE_SECRET` | **yes** | from Cloudflare |
+| `CRON_SECRET` | **yes** | `openssl rand -hex 32`. Without it the maintenance route is a 404 and `/api/health` reports a configuration problem. |
 | `GEMINI_API_KEY` | no | turns AI on |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | no | override the default models |
 | `AI_DAILY_LIMIT` | no | AI calls per workspace per day (default 200) |
@@ -363,9 +364,20 @@ It prints a password once. You can set `PLATFORM_ADMIN_PASSWORD` instead (12+
 characters). Sign in at `https://yourdomain.com/admin/platform`. Invite other
 staff from the console's Staff page.
 
+### Daily maintenance job
+
+`GET /api/cron/maintenance` re-checks every custom domain's DNS and deletes
+expired rate-limit counters, sign-in tokens and old invitations. On Vercel,
+`vercel.json` schedules it. Here, use cron (`crontab -u handly -e` as root):
+
+```
+0 4 * * * curl -fsS -o /dev/null -H "Authorization: Bearer $(sed -n 's/^CRON_SECRET=//p' /home/handly/app/.env)" https://yourdomain.com/api/cron/maintenance
+```
+
 ### Smoke test
 
 ```bash
+curl -s https://yourdomain.com/api/health                                 # {"ok":true,...}
 curl -sI https://yourdomain.com | grep -iE "^HTTP|strict-transport|x-frame"
 curl -s -o /dev/null -w "%{http_code}\n" https://www.yourdomain.com       # 308 to the root
 curl -s -o /dev/null -w "%{http_code}\n" https://nosuchworkspace.yourdomain.com   # 404
@@ -377,7 +389,7 @@ Then in a browser:
    subdomain pauses a few seconds for its certificate.
 2. Sign up as a customer on that workspace (Turnstile appears), confirm the
    email from your inbox, and open a ticket with an attachment over 5 MB.
-3. Reply as staff. Test "Forgot password". Invite a teammate.
+3. Reply as staff: the customer is emailed. Test "Forgot password". Invite a teammate.
 4. In the platform console, check that the organisation is listed.
 
 ## 10. Custom domains for workspaces
@@ -387,29 +399,30 @@ Optional per workspace (`docs/multi-tenancy.md` §14).
 1. The owner opens **Custom domain** in the workspace admin and enters e.g.
    `desk.acme.com`. It must be a subdomain, not their apex.
 2. They create `CNAME desk.acme.com → custom.yourdomain.com` at their DNS host.
-3. They press **Check** in Handly. When the record is seen, the domain becomes
-   **active**, and `acme.yourdomain.com` redirects to it.
+3. They press **Check** in Handly, or wait for the daily job. When the record is
+   seen, the domain becomes **active**, and `acme.yourdomain.com` redirects to it.
 4. The first visit to `desk.acme.com` makes Caddy ask the app, which approves it,
    and the certificate is issued.
 5. Add `desk.acme.com` to the Turnstile widget's hostnames (§5).
 
-Checks only run when someone presses Check. Nothing re-verifies domains on a
-schedule yet, so a CNAME removed later is only noticed on the next check.
+The daily maintenance job (§9) re-checks every domain. One whose CNAME has gone
+returns to **pending**, and the workspace's subdomain works again without the
+redirect.
 
 ## 11. Before you launch
 
 The deployment works without these, but don't invite real customers until you
 decide on them (see `docs/project-review.md`):
 
-- **Ticket emails:** customers get no email when an agent replies, only an
-  in-app notification. This is the biggest product gap for a help desk.
-- **Privacy policy and terms**, linked from sign-up. List Google (Gemini, if
-  enabled), Resend, Neon and your VPS provider as sub-processors.
+- **Privacy policy and terms:** `/privacy` and `/terms` exist and are linked from
+  sign-up, but they describe the live site. Replace Vercel with your VPS
+  provider in the list of processors, change the contact address
+  (`lib/legal.ts`), and have a lawyer read both: they name no legal entity or
+  governing law.
 - **Error tracking:** add Sentry or similar. Today errors only reach
   `journalctl`.
 - **Platform console:** there's no two-factor login yet. Use a long, unique
   password, and keep the staff list short.
-- **Error pages:** there are no branded 404 or error pages yet.
 
 ## 12. Operating it
 
@@ -430,7 +443,8 @@ can't be undone automatically, so restore from Neon's point-in-time history if o
 went wrong.
 
 ### Monitoring
-- An uptime check (UptimeRobot, Better Stack…) on `https://yourdomain.com`.
+- An uptime check (UptimeRobot, Better Stack…) on `https://yourdomain.com/api/health`,
+  which answers 503 when the database or the configuration is broken.
 - `journalctl -u handly --since "1 hour ago"` for app logs, and
   `journalctl -u caddy` for certificates and proxying.
 - Disk: `df -h`. Logs are rotated by journald. Database storage is shown in the
@@ -443,15 +457,16 @@ went wrong.
   out, which is recoverable. Losing the database is not.
 
 ### Scaling later
-One server handles a lot of support traffic. Before running more than one app
-instance, move rate limits to a shared store, put attachments in object
-storage, and switch to Neon's pooled endpoint (review items 2.2, 2.4 and 3.7).
+One server handles a lot of support traffic. Rate limits are already shared
+through Postgres. Before running more than one app instance, put attachments in
+object storage and switch to Neon's pooled endpoint (review items 2.4 and 3.7).
 
 ## 13. Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | App won't start: "ROOT_DOMAIN is not set" | `.env` missing or not in `/home/handly/app` |
+| `/api/health` returns 503 | `checks` says whether it is the database or the configuration; the app log's `[config]` lines name what is missing |
 | Every page is 404 | `ROOT_DOMAIN` doesn't match the domain in the browser (no `https://`, no port, no `www`) |
 | Browser certificate error on a new workspace | DNS `*` record missing or still propagating; with option A, Let's Encrypt rate limit (see `journalctl -u caddy`) |
 | Certificate error on a custom domain | domain not **active** in Handly yet, or the CNAME isn't pointing at `custom.yourdomain.com` |

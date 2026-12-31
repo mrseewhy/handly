@@ -75,5 +75,6 @@ See [`evaluation/README.md`](../evaluation/README.md): 22 triage cases and 10 dr
 
 ## Setup
 
-1. Apply the migration: `npm run db:migrate` (adds `ai_suggestions` and the search index; additive only).
+1. Apply the migrations: `npm run db:migrate`.
 2. Set `GEMINI_API_KEY` in `.env` (see `.env.example`). Optionally set `AI_DAILY_LIMIT` (calls per workspace per day, default 200).
+3. AI is then on for every workspace. Owners and admins can switch theirs off at `/admin/ai`.

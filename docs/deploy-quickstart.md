@@ -1,4 +1,7 @@
-# Going live: quick start
+# Running Handly on your own server: quick start
+
+**Production runs on Vercel**: see [go-live.md](go-live.md). This is the
+alternative, for hosting Handly yourself.
 
 The shortest path from "I bought a domain" to a working Handly. Replace
 `yourdomain.com` everywhere with your domain. For the reasoning, the options
@@ -10,7 +13,6 @@ for HTTPS, plus a hosted Postgres database (Neon).
 ---
 
 ### Before you start
-- Merge the open pull requests into `main`. The security fixes (PR #8) must be in.
 - Have accounts at: a VPS provider (Hetzner, DigitalOcean…), [Neon](https://neon.tech),
   [Resend](https://resend.com) and [Cloudflare](https://dash.cloudflare.com) (for Turnstile).
 
@@ -71,6 +73,7 @@ RESEND_API_KEY=<your Resend key>
 EMAIL_FROM="Handly <hello@yourdomain.com>"
 TURNSTILE_SITE_KEY=<your site key>
 TURNSTILE_SECRET=<your secret key>
+CRON_SECRET=<output of: openssl rand -hex 32>
 # Optional, turns the AI features on:
 GEMINI_API_KEY=
 ```
@@ -143,7 +146,17 @@ su - handly -c 'cd app && npm run platform:create-admin -- --email you@yourdomai
 
 Save the password it prints. Sign in at `https://yourdomain.com/admin/platform`.
 
-### 10. Check it works
+### 10. Schedule the daily maintenance job
+It re-checks custom domains and deletes expired rows. Run `crontab -u handly -e`
+as root and add this line, with your domain:
+
+```
+0 4 * * * curl -fsS -o /dev/null -H "Authorization: Bearer $(sed -n 's/^CRON_SECRET=//p' /home/handly/app/.env)" https://yourdomain.com/api/cron/maintenance
+```
+
+### 11. Check it works
+- `https://yourdomain.com/api/health` returns `{"ok":true,...}`. If not,
+  `journalctl -u handly | grep config` says what is missing.
 - `https://yourdomain.com` shows the marketing site.
 - Register an organisation at `https://yourdomain.com/register`. You land in
   `https://<name>.yourdomain.com`. The first visit to a new subdomain takes a
@@ -157,5 +170,5 @@ systemctl restart handly
 ```
 
 **Before inviting real customers**, read "Before you launch" in
-[deploy.md](deploy.md#11-before-you-launch). Ticket replies aren't emailed to
-customers yet, and you need privacy and terms pages.
+[deploy.md](deploy.md#11-before-you-launch). The privacy page names the live
+site's providers and contact address, so edit it for your own setup.

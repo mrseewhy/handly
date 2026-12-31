@@ -1,32 +1,34 @@
 # Performance checklist
 
-This is guidance for future work, not a benchmark of the current static site.
+Guidance for changes that affect speed. Nothing here is a benchmark.
 
 ## Current state
-- Most routes ship as static HTML with small client bundles for theme toggle,
-  dialogs, toasts, and a few interactive widgets.
-- There are no production images yet. When images are added, optimize before
-  measuring.
+- Workspace and console pages render on the server for each request, because
+  they depend on the host, the session and the database. Keep the app and the
+  database in nearby regions.
+- Client JavaScript is limited to interactive parts: theme, dialogs, toasts,
+  forms, ticket list filters and the marketing address builder.
+- Lists are paged at 20 rows. Ticket list pages have a loading skeleton.
+- There are no product photos or screenshots on the site yet.
+- Attachments are stored in Postgres and read whole into memory on upload and
+  download, so large files are the slowest path
+  ([review](../docs/project-review.md) item 2.4).
 
-## Images
-- Use `next/image` for any product screenshots, avatars pulled from a service,
-  and marketing images.
-- Prefer `placeholder="blur"` only for above-the-fold hero imagery where a blur
-  hash is available; otherwise leave it off to avoid extra payload.
-- Set explicit `width` and `height` so layout does not shift.
-- Use `sizes` that match the responsive layout; do not use `100vw` for images
-  that only appear in constrained cards.
-- Avoid lazy-loading above-the-fold images.
+## Images, when they are added
+- Use `next/image` with explicit `width` and `height`, so the layout does not
+  shift.
+- Set `sizes` to match the layout; do not use `100vw` for images inside cards.
+- Do not lazy-load images above the fold.
 
 ## Lists
-- Ticket lists and admin tables are currently small; keep filtering state local
-  and avoid re-rendering the entire page on filter change.
-- If a list grows, prefer virtualization only after measuring a real slow case;
-  do not add it preemptively.
+- Ticket search and status chips filter only the current page in the browser.
+  Moving them to the database is a feature gap first (review item 2.6).
+- Every ticket query filters on `organization_id`; keep it the first column of
+  any new index.
+- Consider virtualization only after measuring a real slow case.
 
 ## Measurement
-- Run Lighthouse (or equivalent) against built static output and against a dev
-  run with JS enabled.
-- Measure Core Web Vitals only after the app has real navigation and images;
-  static pages will already score well.
+- Measure a production build (`npm run build && npm start`), not the dev server.
+- Run Lighthouse on the home page and pricing, and check Core Web Vitals on a
+  ticket list and a ticket.
 - Keep a before/after note whenever a component is made client-only.

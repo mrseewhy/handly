@@ -1,10 +1,10 @@
 # Multi-tenancy design
 
-Status: **proposed** · Last updated: 2026-12-17
+Status: **built and live** at `handly.com.ng` · Written 2026-12-17 · Last updated 2026-12-31
 
-Handly today is a single helpdesk: one pool of users, one pool of tickets. This document describes how it becomes a multi-tenant product where organisations register on the root domain, choose a subdomain, and run their own isolated Handly there.
+Handly is a multi-tenant help desk: organisations register on the root domain, choose a subdomain, and run their own isolated Handly there. It began as a single helpdesk with one pool of users and tickets, and this document is the design that changed it.
 
-No code has been written for this yet. Each section ends with what changes in the codebase.
+It is kept for the reasoning. Sections written before the work say "today" for the old single-tenant app and "will" or "becomes" for what is now in place; the **Changes** lines list what was then changed. Where the result differs from the plan, a note marked *As built* says so, and the note wins. The examples use `handly.com`.
 
 ## 1. Decisions
 
@@ -15,7 +15,7 @@ No code has been written for this yet. Each section ends with what changes in th
 | Staff | **Invite only.** Admins invite agents and admins. Nobody can sign up as staff. |
 | Identity | **Separate accounts per organisation.** `jane@x.com` at Acme and `jane@x.com` at Globex are two unrelated accounts with separate passwords. |
 | Roles inside an organisation | **Owner, Admin, Agent, Customer** (see §6). |
-| Platform staff | A **super-admin console** on the root domain that lists, suspends and deletes organisations. |
+| Platform staff | A **platform console** on the root domain (`/admin/platform`) that lists, suspends and deletes organisations. |
 | Existing data | **Start fresh.** The schema is rewritten; existing rows are dropped; the seed creates demo organisations. |
 
 ## 2. Goals and non-goals
@@ -71,9 +71,9 @@ A request to `acme.handly.com/t/globex/...` is rewritten to `/t/acme/t/globex/..
 ```
 app/
   (root)/                      handly.com
-    (marketing)/               /, /features, /pricing, /about, /contact
-    register/                  organisation sign-up
-    sign-in/                   workspace finder: enter a subdomain, go to its sign-in
+    (marketing)/               /, /features, /pricing, /about, /contact, /privacy, /terms
+      register/                organisation sign-up
+      sign-in/                 workspace finder: enter a subdomain, go to its sign-in
     admin/platform/            platform console, with its own /admin/platform/sign-in
   t/[tenant]/                  <tenant>.handly.com (via rewrite)
     layout.tsx                 resolves the tenant; 404 if missing, "suspended" page if suspended
@@ -83,6 +83,8 @@ app/
   api/
     auth/[...all]/route.ts     resolves the tenant from the host itself (see §5)
     attachments/[id]/route.ts  tenant-scoped
+    domains/tls-check          may a certificate be issued for this name? (§13, step 8)
+    cron/maintenance, health   daily job and health check (go-live.md)
 ```
 
 The tenant home page (`acme.handly.com/`) sends signed-in users to their area and shows a minimal page with the organisation's name and Sign in / Sign up links to everyone else.
@@ -125,6 +127,8 @@ Alternatives considered:
 
 Use Better Auth's dynamic `baseURL` with `allowedHosts: [ROOT_DOMAIN, "*." + ROOT_DOMAIN]`. Reset links, redirects and callbacks are then built from the host the request came in on, so an Acme reset email links to `acme.handly.com`. `trustedOrigins` becomes a function that returns the request's own origin when it parses as root or a valid tenant.
 
+*As built:* each instance allows exactly its own hosts: the workspace's subdomain and its active custom domain, or the root domain for platform staff. No `trustedOrigins` function was needed. Over HTTP, `/api/auth` serves only emailed links and the handoff (`lib/auth/http-allowlist.ts`); everything else is a 404 and goes through server actions, which add Turnstile, rate limits and the ownership rules.
+
 ### 5.3 Cookies
 
 - **Host-only cookies** (no `Domain` attribute, and `crossSubDomainCookies` stays off). A session set on `acme.handly.com` is never sent to `globex.handly.com` or `handly.com`.
@@ -151,7 +155,7 @@ The root host cannot set a cookie for the subdomain, which is why the handoff st
 - **Password reset** is tenant-scoped automatically, because the reset request looks the user up through the tenant's instance.
 - **Email delivery:** today reset links are written to the server log. With open sign-up across many tenants that stops being acceptable: invites, resets and later email verification all need a real provider. Choosing one is a **prerequisite for launch** (§13), though not for building the rest.
 
-*As built (after step 8):* `lib/email` sends invitations, password resets and email confirmations through one `sendEmail()` with three senders (`EMAIL_DRIVER`): `outbox` (the development default: kept in memory and readable at `/dev/mail`), `resend` (Resend's API) and `log` (the production fallback: delivers nothing and logs one line per email, never the body, because emails carry sign-in and reset links). Customers confirm their email before they can open tickets; signing in does not require it. Staff who join through an emailed invitation count as confirmed. Going live with real email is configuration: `EMAIL_DRIVER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` on a domain verified with Resend.
+*As built (after step 8):* `lib/email` sends invitations, password resets, email confirmations and ticket updates through one `sendEmail()` with three senders (`EMAIL_DRIVER`): `outbox` (the development default: kept in memory and readable at `/dev/mail`), `resend` (Resend's API) and `log` (the production fallback: delivers nothing and logs one line per email, never the body, because emails carry sign-in and reset links). Customers confirm their email before they can open tickets; signing in does not require it. Staff who join through an emailed invitation count as confirmed. Ticket updates go to the customer (ticket received, staff reply, resolved, closed) and to staff (new ticket, customer reply, assigned), after the change commits and only to confirmed addresses. Going live with real email is configuration: `EMAIL_DRIVER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` on a domain verified with Resend.
 
 ### 5.6 Remove the admin plugin
 
@@ -171,14 +175,16 @@ Better Auth's `admin` plugin is not called anywhere in the app, but it exposes e
 | Use AI triage and drafts | ✓ | ✓ | ✓ | |
 | View and manage customers (suspend, delete) | ✓ | ✓ | | |
 | Invite staff, change staff roles, remove staff | ✓ | ✓ (not owners) | | |
-| Organisation settings (name) | ✓ | ✓ | | |
-| Transfer ownership, delete organisation | ✓ | | | |
+| Custom domain, AI on or off | ✓ | ✓ | | |
+| See everyone's activity | ✓ | ✓ | | |
+| Transfer ownership | ✓ | | | |
 
 Rules:
 
+- *Not built:* renaming an organisation, and an owner deleting their own organisation. Only platform admins delete organisations (§10).
 - There is always **exactly one owner**. The owner cannot delete their account or be demoted without first transferring ownership to an admin.
 - Nobody can change their own role.
-- Today's `Role = "admin" | "customer"` in `lib/data/dal/session.ts` becomes the four roles, with helpers `requireStaff()` (owner, admin, agent), `requireOrgAdmin()` (owner, admin) and `requireOwner()`. `requireAdmin()` call sites move to whichever of those fits.
+- Today's `Role = "admin" | "customer"` in `lib/data/dal/session.ts` becomes the four roles, with helpers `requireStaff()` (owner, admin, agent), `requireOrgAdmin()` (owner, admin) and `requireOwner()`. `requireAdmin()` call sites move to whichever of those fits. *As built:* the guards are `requireStaff()` and `requirePeopleManager()` (owner, admin); ownership transfer checks for the owner itself.
 - The `/admin` area is for staff. Menu items are shown or hidden by role, and every action checks its role again in the DAL.
 
 ## 7. Data model
@@ -207,6 +213,8 @@ platform_audit_log
   organization_id (no FK; the org may be gone), organization_slug, detail jsonb, created_at
 ```
 
+*As built:* `organizations` also has `ai_enabled` (the workspace's AI switch). Three more tables came later: `domains` (§14), `ai_usage` (§9.2) and `rate_limits` (request counters shared by every server instance). `platform_audit_log` also records staff changes.
+
 ### 7.2 Every tenant table gets `organization_id`
 
 `auth.user` (nullable, for platform admins), `tickets`, `ticket_replies`, `attachments`, `activity_log`, `notifications`, `ai_suggestions` and `invitations` all get `organization_id text not null references organizations(id) on delete cascade`. Deleting an organisation removes all of its data in one statement.
@@ -217,7 +225,7 @@ platform_audit_log
 - `tickets (organization_id, assignee_id) → auth.user (organization_id, id)`. An Acme ticket can't be assigned to a Globex agent even if the DAL had a bug.
 - The same applies to `creator_id`, `author_id`, `uploader_id`, `notifications.user_id`, `ai_suggestions.ticket_id` and `decided_by`.
 
-Nullable user references (`set null` on account deletion) use `ON DELETE SET NULL (assignee_id)`, so only the user column is nulled and the organisation column is left alone. **That syntax needs Postgres 15 or later**, which needs checking for the production database. Drizzle's schema builder can't express the column list, so these foreign keys are written as raw SQL in the migration, with a comment in `schema.ts` pointing to them.
+Nullable user references (`set null` on account deletion) use `ON DELETE SET NULL (assignee_id)`, so only the user column is nulled and the organisation column is left alone. **That syntax needs Postgres 15 or later.** Drizzle's schema builder can't express the column list, so these foreign keys are written as raw SQL in the migration, with a comment in `schema.ts` pointing to them.
 
 `contact_messages` stays **platform-level**. The contact form is only on the root marketing site, and its messages move from the tenant admin area into the super-admin console.
 
@@ -248,7 +256,7 @@ Today every DAL function resolves the actor through `requireActor()` and the que
 - Lookups by id (`getTicket(displayId)`, attachment download, notification read) always use **id AND organization_id**, so another tenant's id returns "not found", not "forbidden". Existence isn't leaked either.
 - `lib/data/dal/people.ts` (user lists, promote, ban, delete) becomes staff and customer management inside one organisation, following the role rules in §6.
 - `app/api/attachments/[id]/route.ts` resolves the tenant from the host and loads `(organization_id, id)`.
-- Rate-limit keys are prefixed with the tenant slug (`acme:sign-in:<ip>`). Organisation registration gets its own strict limit. *As built:* Cloudflare Turnstile also protects organisation sign-up (`/register`, action `register`) and customer sign-up on every workspace (action `signup`). The server checks the token's action and that it was issued on the very host the form was submitted from (`lib/turnstile`). Outside production, Cloudflare's always-pass test keys are used when no keys are set; production refuses sign-up without real keys, and refuses test-key results.
+- Rate-limit keys include the request's host (`sign-in:acme.handly.com:<ip>`), and counters live in Postgres. Organisation registration gets its own strict limit. *As built:* Cloudflare Turnstile also protects organisation sign-up (`/register`, action `register`) and customer sign-up on every workspace (action `signup`). The server checks the token's action and that it was issued on the very host the form was submitted from (`lib/turnstile`). Outside production, Cloudflare's always-pass test keys are used when no keys are set; production refuses sign-up without real keys, and refuses test-key results.
 
 ## 9. AI isolation
 
@@ -273,7 +281,7 @@ Today every DAL function resolves the actor through `requireActor()` and the que
 
 On the root domain at `handly.com/admin/platform`, signed in through `handly.com/admin/platform/sign-in` with a platform account (`organization_id = NULL`). The old `/platform` address redirects there.
 
-*Roles (December 2026):* platform staff are **admins** or **managers** (`lib/roles.ts`). Both see the overview, organisations and contact messages, and both can suspend, restore and delete organisations. Only admins manage staff (invite them, change their role, suspend and restore them) and see everyone's activity. Nobody can change their own role or suspend themselves, and the console always keeps one active admin (`staffChangeRefusal` in `lib/platform-rules.ts`). Staff changes are recorded in the audit log alongside organisation changes.
+*Roles (December 2026):* platform staff are **admins** or **managers** (`lib/roles.ts`). Both see the overview, organisations and contact messages, and both can suspend and restore organisations. Only admins delete organisations, manage staff (invite them, change their role, suspend and restore them) and see everyone's activity. Nobody can change their own role or suspend themselves, and the console always keeps one active admin (`staffChangeRefusal` in `lib/platform-rules.ts`). Staff changes are recorded in the audit log alongside organisation changes.
 
 *Layout:* a dashboard with a sidebar, like the workspace areas: Overview (platform-wide counts, newest organisations, recent activity), Organisations, Messages, Staff (admins only), Platform activity (admins only) and My activity.
 
@@ -294,8 +302,8 @@ On the root domain at `handly.com/admin/platform`, signed in through `handly.com
 
 - `.env.example` gains `ROOT_DOMAIN=localhost:3000`. `BETTER_AUTH_URL` is removed (the base URL is dynamic).
 - `next.config.ts`: `allowedDevOrigins: ["*.localhost"]`. Server actions need no `allowedOrigins` change, because the `Origin` and `host` of a tenant page are the same.
-- **Seed:** two organisations (`acme`, `globex`), each with an owner, an admin, an agent, customers and tickets, including **one email that exists in both** to exercise per-tenant identity. It also creates one platform admin. Seeded passwords are written to `.env.example` comments or a seed README, as today.
-- **Production hosting:** needs a wildcard DNS record (`*.handly.com`) and a wildcard TLS certificate. On Vercel, a wildcard domain requires the domain's nameservers to point to Vercel. To be confirmed against the chosen host before step 7 in §13.
+- **Seed:** two organisations (`acme`, `globex`), each with an owner, an agent, customers and tickets, including **one email that exists in both** to exercise per-tenant identity. It also creates a suspended workspace (`initech`), a platform admin and a platform manager. `npm run db:seed` prints the sign-ins.
+- **Production hosting:** needs a wildcard DNS record (`*.handly.com`) and a wildcard TLS certificate. Production runs on Vercel with DNS at Cloudflare; see [go-live.md](go-live.md).
 
 ## 12. Testing
 
@@ -309,7 +317,7 @@ There is also one **cross-tenant sweep test**. With a signed-in Acme user, it re
 
 ## 13. Delivery plan
 
-Each step leaves the app working and tested.
+Every step is done. Each entry records what was true when that step landed; later steps changed some of it.
 
 1. **Foundations:** host parser, reserved list, `ROOT_DOMAIN`, proxy rewrite, route move under `app/(root)` and `app/t/[tenant]`, `requireTenant()`. Unit tests. *Done.* Also brought forward: the `organizations` table (needed to resolve a tenant), Better Auth's per-host base URL, tenant-aware `revalidatePath`, and the root workspace finder. Until step 5, the marketing "Get started" buttons go to `/contact`.
 2. **Schema:** new baseline migration (organisations, `organization_id` everywhere, composite FKs, per-tenant ticket numbers, invitations, audit log), new seed. *Done.* Every insert sets `organization_id`, and sign-up stamps the new account with the workspace from the host. Adjusted: the admin plugin and its ban columns stay until step 3, because the plugin is what blocks suspended users from signing in. Only `acme` has data until step 4, because reads are not filtered by workspace yet.
@@ -318,8 +326,8 @@ Each step leaves the app working and tested.
 5. **Organisation sign-up and staff:** root registration form, handoff into the tenant, staff invites, ownership transfer. *Done.* Invitations have no email provider yet: the link is shown once to the inviter (only its hash is stored) and written to the server log. Someone new sets a name and password and is signed in through the handoff; someone with an account in the workspace signs in as that account to accept (the email must match). The owner can transfer ownership to an admin, after which the old owner is an admin.
 6. **AI:** tenant-scoped similar-ticket search and triage, per-organisation usage counts. AI isolation test. *Done.* The search moved to `lib/ai/similar-tickets.ts` (it takes the database, so the test runs the real query). Usage is not just counted but capped per workspace per day.
 7. **Super-admin console:** create-admin script, organisations list and detail, suspend/restore/delete, contact messages, audit log. *Done.* Suspending ends every session in the workspace; deleting needs a suspended organisation and the subdomain typed, and keeps the slug held for 30 days. Found and fixed along the way: a server-action `redirect()` to a same-origin URL can be followed by Next on the server, which with a root-domain auth instance spent the single-use handoff token. Handoff links are now opened by the browser itself (`window.location.assign`), and only workspace auth instances serve the handoff endpoint.
-8. **Custom domains** (§14): `domains` table, add and verify a domain from workspace settings, proxy and auth recognise it, per-domain TLS, the subdomain redirects to the verified domain. *Done, host-neutral:* certificates are issued by whatever hosts the app; `/api/domains/tls-check` answers the "may I issue a certificate for this name?" question that on-demand TLS servers such as Caddy ask. Re-checking DNS on a schedule needs a cron on the chosen host, so for now a domain is re-checked when an owner or admin presses "Check again". Found and fixed along the way: signing out on a workspace rendered the root domain's workspace finder, because a server-action `redirect()` is rendered without going through `proxy.ts`; sign-out now navigates in the browser.
-9. **Launch prerequisites:** an email provider account (the sending and confirmation code is built: it is configuration now), wildcard DNS and TLS, real Turnstile keys (the integration is built), Postgres 15+ confirmed, TLS issuance for custom domains on the chosen host, and a scheduled DNS re-check of custom domains. *Built, awaiting accounts:* the step-by-step checklist is [`docs/go-live.md`](go-live.md). Also built for production: migrations on production deploys only (`npm run vercel-build`), a rate limiter shared across instances (Postgres), a daily maintenance job (Vercel Cron: DNS re-checks, expired-row cleanup), `/api/health`, and a startup check that logs missing configuration.
+8. **Custom domains** (§14): `domains` table, add and verify a domain from workspace settings, proxy and auth recognise it, per-domain TLS, the subdomain redirects to the verified domain. *Done, host-neutral:* certificates are issued by whatever hosts the app; `/api/domains/tls-check` answers the "may I issue a certificate for this name?" question that on-demand TLS servers such as Caddy ask. Re-checking DNS on a schedule needs a cron on the chosen host, so at this step a domain was re-checked only when an owner or admin pressed "Check again" (step 9 added the daily job). Found and fixed along the way: signing out on a workspace rendered the root domain's workspace finder, because a server-action `redirect()` is rendered without going through `proxy.ts`; sign-out now navigates in the browser.
+9. **Launch prerequisites:** an email provider account (the sending and confirmation code is built: it is configuration now), wildcard DNS and TLS, real Turnstile keys (the integration is built), Postgres 15+ confirmed, TLS issuance for custom domains on the chosen host, and a scheduled DNS re-check of custom domains. *Done:* production is live at `handly.com.ng` on Vercel, and the checklist is [`docs/go-live.md`](go-live.md). Adding a verified custom domain to the Vercel project is still a manual step. Also built for production: migrations on production deploys only (`npm run vercel-build`), a rate limiter shared across instances (Postgres), a daily maintenance job (Vercel Cron: DNS re-checks, expired-row cleanup), `/api/health`, and a startup check that logs missing configuration.
 
 ## 14. Custom domains
 
@@ -340,7 +348,7 @@ The address only decides which workspace a request is for, so a custom domain ne
 1. An owner or admin enters `receipts.acme.com` in workspace settings.
 2. Handly shows the DNS record to create: `CNAME receipts.acme.com → custom.handly.com`. Only Acme can do this, at its DNS provider.
 3. Handly checks for the record (on demand and on a schedule) until it appears. The record is the proof that Acme controls the hostname, so nobody can claim someone else's domain.
-4. Handly obtains a TLS certificate for that hostname. A wildcard certificate cannot cover other people's domains, so each one needs its own, issued automatically (Vercel's domains API, Cloudflare for SaaS, or Caddy's on-demand TLS, depending on hosting: open question 3).
+4. Handly obtains a TLS certificate for that hostname. A wildcard certificate cannot cover other people's domains, so each one needs its own, issued automatically (Vercel's domains API, Cloudflare for SaaS, or Caddy's on-demand TLS, depending on hosting). In production on Vercel, the domain is added to the project by hand for now.
 5. Once verified and certified, the domain goes live and becomes the workspace's main address.
 
 ### 14.2 Changes
@@ -348,7 +356,7 @@ The address only decides which workspace a request is for, so a custom domain ne
 *As built:* `lib/domains/` holds the rules (validation, CNAME check with an injectable resolver), storage (takes the database, so it is tested in a rolled-back transaction), routing lookups (a short in-memory cache, used by `proxy.ts`), and `workspaceOrigin()` for the main address. Statuses are `pending` and `active`; a failed re-check puts an active domain back to `pending`, which stops the redirect. Each workspace's Better Auth instance now accepts exactly its own hosts (its subdomain and active custom domain) instead of anything under the root domain. Outside production, `*.localhost` custom domains skip the DNS lookup so the feature is testable locally. The settings page is at `/admin/domain` (owner or admin).
 
 
-- **Data:** a `domains` table: `organization_id`, `hostname` (unique, lowercase), `status` (`pending`, `verified`, `active`, `failed`), `verified_at`, `last_checked_at`, `last_error`. One custom domain per workspace to start with.
+- **Data:** a `domains` table: `organization_id`, `hostname` (unique, lowercase), `status` (`pending`, `active`), `verified_at`, `last_checked_at`, `last_error`. One custom domain per workspace to start with.
 - **Routing:** `parseHost()` can no longer tell the workspace from the hostname alone. Hosts that are neither the root nor `*.handly.com` are looked up in `domains` (active only), with a short in-memory cache so the proxy does not query the database on every request. Unknown hosts stay 404.
 - **Auth:** each workspace's Better Auth instance allows its subdomain and its active custom domain. Cookies stay host-only, so a session on `receipts.acme.com` is separate from one on `acme.handly.com`; the redirect below means people only ever use one of them.
 - **One main address:** while a custom domain is active, `acme.handly.com` redirects to it (except the handoff and invitation paths during setup). Reset links, invitation links and handoffs are built for the main address.
@@ -364,9 +372,9 @@ The address only decides which workspace a request is for, so a custom domain ne
 - **Subdomain renames** with redirects from the old slug.
 - **Audited, time-limited support access** for platform staff.
 
-## 16. Open questions
+## 16. Open questions, and how they were settled
 
 1. **Email provider:** which one (Resend, Postmark, SES)? It blocks launch, not development. *Resend is wired in; another provider is one more sender in `lib/email/send.ts`.*
 2. **Customer email verification:** with open sign-up, should a customer verify their email before they can open tickets? Recommended: yes, once a provider exists. *Decided and built: confirmation is required to open tickets, not to sign in.*
-3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up, and how certificates for custom domains (§14) are issued.
+3. **Hosting:** Vercel or elsewhere? This decides how wildcard domains and TLS are set up, and how certificates for custom domains (§14) are issued. *Decided: Vercel. [deploy.md](deploy.md) covers running it on your own server.*
 4. **Organisation sign-up abuse:** is Turnstile plus rate limiting enough, or should new organisations need approval in the super-admin console before going live? *Turnstile and rate limiting are built; approval before going live is not, and can be added if abuse appears.*

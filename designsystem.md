@@ -3,7 +3,7 @@
 Design system for **Handly**, a multi-tenant help desk: each company gets a workspace at its own address, where customers open tickets and staff answer them with optional AI triage and reply drafts.
 
 **Direction: carbon-copy tickets.** The palette and type come from service-desk ticket forms: carbon-ink blue on form-white paper, a canary-yellow copy for the AI's suggestions, a red stamp for urgency, and a ticket stub with a perforated edge as the one illustrative motif.
-Stack: Next.js 16 (App Router), React, Tailwind CSS v4, `next-themes`, `lucide-react`.
+Stack: Next.js 16 (App Router), React, Tailwind CSS v4, `lucide-react`. Theme switching is our own code (§3.3).
 
 ---
 
@@ -88,12 +88,14 @@ Always pair color with a label and an icon.
 
 ### 2.6 SLA indicator
 
-| State    | Color                   | Rule                                |
-| -------- | ----------------------- | ----------------------------------- |
-| On track | `success`               | More than 50% of SLA time remaining |
-| At risk  | `warning`               | Less than 50% remaining             |
-| Critical | `danger`                | Less than 15% remaining             |
-| Breached | `danger` + filled badge | Time exceeded                       |
+| State    | Color                   | Rule                                          |
+| -------- | ----------------------- | --------------------------------------------- |
+| On track | `success`               | More than 12 hours left, or already resolved  |
+| At risk  | `warning`               | 12 hours or less left                         |
+| Critical | `danger`                | 4 hours or less left                          |
+| Breached | `danger` + filled badge | Time exceeded                                 |
+
+The bands are fixed hours, whatever the priority (`slaStateFor` in `lib/data/dal/tickets.ts`), so an urgent ticket (4-hour SLA) is critical from the start and a high one (8 hours) starts at risk.
 
 ### 2.7 Contrast rules
 
@@ -109,7 +111,7 @@ Always pair color with a label and an icon.
 ### 3.1 Install
 
 ```bash
-npm install next-themes lucide-react
+npm install lucide-react
 ```
 
 ### 3.2 `app/globals.css`
@@ -118,28 +120,13 @@ npm install next-themes lucide-react
 
 ### 3.3 `components/theme-provider.tsx`
 
-```tsx
-"use client";
+Our own provider, in place of `next-themes`, whose client-rendered script React 19 rejects. It keeps the choice (`light`, `dark` or `system`, the default) in localStorage, follows the operating system while on `system`, sets the `light` or `dark` class on `<html>`, and turns transitions off during a switch. Read it with `useTheme()` from the same file.
 
-import { ThemeProvider as NextThemesProvider } from "next-themes";
-
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  return (
-    <NextThemesProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-    >
-      {children}
-    </NextThemesProvider>
-  );
-}
-```
+`lib/theme-script.ts` holds the small script that applies the stored theme before first paint. The server layout renders it.
 
 ### 3.4 `app/layout.tsx`
 
-Loads Archivo once, with its width axis, and puts its CSS variable on `<body>`:
+Renders the no-flash theme script in `<head>`, loads Archivo once, with its width axis, and puts its CSS variable on `<body>`:
 
 ```tsx
 import { Archivo } from "next/font/google";
@@ -155,31 +142,7 @@ const archivo = Archivo({
 
 ### 3.5 Theme toggle
 
-```tsx
-"use client";
-
-import { useTheme } from "next-themes";
-import { Moon, Sun, Monitor } from "lucide-react";
-
-export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const next =
-    theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
-  const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
-
-  return (
-    <button
-      onClick={() => setTheme(next)}
-      aria-label={`Theme: ${theme}. Switch to ${next}`}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-    >
-      <Icon className="h-4 w-4" />
-    </button>
-  );
-}
-```
-
-> If you are on Tailwind v3 instead of v4, move the token mapping into `tailwind.config.ts` under `theme.extend.colors` using `var(--token)` values and set `darkMode: "class"`.
+`components/theme-toggle.tsx` is a menu with Light, Dark and System. Its button shows the theme in effect, and the menu closes on Esc or a click outside.
 
 ---
 
@@ -255,19 +218,19 @@ In dark mode, rely more on surface color steps (`surface` to `surface-elevated`)
 
 ```
 +--------------------------------------------------------------+
-| Topbar (h-14): search, create ticket, theme, notifications, user |
+| Topbar (h-14): search, create ticket, theme, alerts, user     |
 +-----------+------------------------------+-------------------+
 | Sidebar   | Main content                 | Detail panel      |
-| w-60      | queue / list / dashboard     | w-96 (optional)   |
-| (w-16     |                              | ticket details,   |
-| collapsed)|                              | customer info     |
+| w-60      | queue / list / dashboard     | 20rem, on tickets |
+|           |                              | ticket details,   |
+|           |                              | customer info     |
 +-----------+------------------------------+-------------------+
 ```
 
-- Sidebar: `bg-surface`, `border-r`, collapses to icon rail under `lg`.
+- Sidebar: `bg-surface`, `border-r`, shown from `lg` up.
 - Ticket view: conversation thread in the center, customer and ticket properties in the right panel.
 - Breakpoints follow Tailwind defaults: `sm 640`, `md 768`, `lg 1024`, `xl 1280`, `2xl 1536`.
-- Mobile: sidebar becomes a slide-over drawer, detail panel becomes a full-screen sheet.
+- Below `lg`: the sidebar becomes a slide-over drawer, and the detail panel moves under the conversation.
 
 ---
 
@@ -299,7 +262,7 @@ In dark mode, rely more on surface color steps (`surface` to `surface-elevated`)
 | lg           | `h-11 px-5 text-base rounded-md` |
 
 Base: `inline-flex items-center justify-center gap-2 font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none`.
-Loading state: replace the leading icon with a spinner and keep the label.
+Loading state: disable the button and change its label ("Sending…").
 One primary button per view region.
 
 ### 7.2 Input, textarea, select
@@ -313,8 +276,8 @@ aria-[invalid=true]:border-danger
 ```
 
 - Labels sit above fields (`text-sm font-medium`), helper text below (`text-[13px] text-muted-foreground`).
-- Error text uses `text-danger` with an `AlertCircle` icon, never color alone.
-- The reply composer uses a textarea with a toolbar (formatting, attach, canned responses, internal note toggle).
+- Error text uses `text-danger` and says what is wrong, never color alone.
+- The staff reply composer has a textarea, attachments, an internal note toggle and **Draft with AI**. The customer's has a textarea and attachments. Replies are plain text.
 
 ### 7.3 Badge
 
@@ -356,11 +319,10 @@ Row order of importance: priority, subject, status, SLA, assignee, time.
 
 ### 7.6 Data table
 
-- Header: `bg-surface-muted text-xs font-medium uppercase tracking-wide text-muted-foreground`.
+- Header: `bg-surface-muted text-xs font-semibold text-muted-foreground`, sentence case (§4).
 - Rows: `border-b border-border`, hover `bg-surface-muted`.
-- Sticky header on scroll, sortable columns show a chevron icon.
-- Bulk actions bar appears on selection (assign, change status, merge, close).
-- Provide a compact density toggle.
+- Users and Team are searchable and paged. Less important columns are hidden on small screens.
+- Not built: sortable columns, bulk actions, a density toggle.
 
 ### 7.7 Conversation thread
 
@@ -377,23 +339,25 @@ Internal notes must be unmistakable. Never rely on color alone, always include t
 
 - Item: `h-9 px-3 rounded-md text-sm text-muted-foreground hover:bg-surface-muted hover:text-foreground`.
 - Active: `bg-primary-subtle text-primary font-medium`.
-- Show count pills for queues (`Unassigned`, `My tickets`, `Overdue`). Overdue count uses `danger`.
-- Suggested sections: Inbox, My tickets, Unassigned, All tickets, Customers, Knowledge base, Reports, Settings.
+- `Unanswered` shows a count pill in `danger`, hidden when the queue is empty.
+- Staff: Dashboard; Unanswered, Answered, All tickets; Team, Users, Custom domain, AI, Workspace activity (owners and admins only); My activity, Notifications, Profile & settings.
+- Customers: My tickets, Answered, My activity, Notifications; Profile & settings.
+- Platform console: Overview, Organisations, Messages, Staff and Platform activity (admins only), My activity.
 
 ### 7.9 Avatar
 
-Sizes `h-6`, `h-8`, `h-10`. Fallback initials on `primary-subtle` with `text-primary`. Customers use a neutral fill (`surface-muted`). Presence dot: `success` (online), `warning` (away), `subtle-foreground` (offline), with a 2px `surface` ring.
+Sizes `h-6`, `h-8`, `h-10`. Fallback initials on `primary-subtle` with `text-primary`. Customers use a neutral fill (`surface-muted`). The optional dot is `success` or `subtle-foreground` with a 2px `surface` ring. On the Team page it shows whether the account is active or suspended; there is no live presence.
 
 ### 7.10 Modal, drawer, popover
 
-- Overlay: `bg-black/50` (light) and `bg-black/70` (dark).
+- Overlay: `bg-black/50` in both themes.
 - Panel: `bg-surface-elevated rounded-xl shadow-lg border border-border`.
 - Trap focus, close on `Esc`, return focus to the trigger.
 - Destructive confirmations use a danger button and explicit wording ("Delete ticket", not "OK").
 
 ### 7.11 Toast
 
-Bottom-right, `bg-surface-elevated border border-border shadow-md rounded-lg`, with a leading semantic icon. Auto-dismiss in 5s, errors persist until dismissed. Use `aria-live="polite"` (`assertive` for errors).
+Bottom-right, `bg-surface-elevated border border-border shadow-md rounded-lg`, with a leading semantic icon. Auto-dismiss in 5s unless `persistent` is set. The region is `aria-live="polite"`; error toasts use `role="alert"`.
 
 ### 7.12 Empty, loading, and error states
 
@@ -401,11 +365,11 @@ Bottom-right, `bg-surface-elevated border border-border shadow-md rounded-lg`, w
 - **Loading:** skeletons (`bg-surface-muted animate-pulse rounded-md`) that match the final layout. No full-page spinners.
 - **Error:** `danger-subtle` banner with a clear message and a retry action.
 
-### 7.13 Tabs, filters, and search
+### 7.13 Filters and search
 
-- Tabs: underline style, active `text-foreground` with a 2px `primary` bottom border.
 - Filter chips: `rounded-full border border-border-strong`, active `bg-primary-subtle border-primary text-primary`.
-- Global search and command palette: `Cmd/Ctrl + K`.
+- The topbar search opens the ticket list with `?q=`. The list's search box and chips filter the tickets on the current page.
+- Not built: tabs, a command palette.
 
 ---
 
@@ -474,11 +438,11 @@ Bottom-right, `bg-surface-elevated border border-border shadow-md rounded-lg`, w
 - Use `dark:` overrides for colors already covered by tokens.
 - Use pure `#000` backgrounds or pure `#FFF` text in dark mode.
 - Stack more than three badge colors in one row.
-- Use amber accent for large surfaces, it is a highlight color.
+- Use the canary accent for large surfaces, or for anything but AI suggestions and highlights.
 
 ---
 
-## 12. File structure suggestion
+## 12. File structure
 
 ```
 app/
@@ -487,11 +451,13 @@ app/
 components/
   theme-provider.tsx
   theme-toggle.tsx
-  ui/                    # button, input, badge, card, avatar, dialog, toast, tabs
-  tickets/               # ticket-row, ticket-thread, status-badge, priority-icon, sla-timer
-  layout/                # sidebar, topbar, detail-panel
+  ui/                    # button, input, card, avatar (and Badge), dialog, toast, sla, pagination...
+  tickets/               # ticket-list, ticket-row, ticket-thread, status-badges, attachments
+  layout/                # dashboard-shell (topbar), sidebar, notifications, site-chrome
+  marketing/ admin/ platform/ auth/ ...
 lib/
-  cn.ts                  # clsx + tailwind-merge helper
+  cn.ts                  # joins class names; no dependencies
+  theme-script.ts        # no-flash theme script
   ticket-config.ts       # status and priority maps (labels, icons, token names)
 designsystem.md
 ```
@@ -504,3 +470,4 @@ designsystem.md
 | ------- | ---------- | --------------------------------------------------------------------- |
 | 0.1.0   | 2026-10-05 | Initial design system: tokens, light and dark themes, core components |
 | 0.2.0   | 2026-12-18 | Carbon-copy direction: ink-blue and canary palette, Archivo with width axis replaces Geist, ticket-stub logo, tighter radius, sentence-case labels; marketing site rewritten to match shipped features |
+| 0.2.1   | 2026-12-31 | Document corrected to match the app: own theme provider, SLA bands, navigation, search; patterns that were never built are marked or removed |
